@@ -56,6 +56,12 @@ A push to `release` then deploys:
 - Confirm after a release: `gh run list --workflow deploy-digitalocean.yml`, the Vercel deployment for `release`, and
   `gh run list --workflow workspace-bundle-publish.yml`.
 
+## Preview
+
+workspace-preview.openagents.org follows this repo's `main` (droplet 164.92.127.159, checked every two minutes, read-only
+deploy key on the host). So a change merged into `main` shows on the preview site before it is released. Preview has
+its own database and runs its migrations by itself; see `workspace/AGENTS.md`.
+
 ## Builds and tests here
 
 - This is a private repo on the Free plan: **build minutes are limited** (2,000 a month; Mac counts ten times).
@@ -70,7 +76,6 @@ A push to `release` then deploys:
 - Launcher installers (`desktop-build.yml`, tags `launcher-v*` / `desktop-v*`): the build must come from this repo,
   but installed apps update from the **public** repo's release page, so installers must still be published there.
   Not set up yet; ask before tagging.
-- The preview host still tracks the public repo.
 
 ## Repo conventions
 
