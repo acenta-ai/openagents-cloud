@@ -10,7 +10,8 @@ It was split off the public repo's `openagents-release` branch on 2026-12-22; th
 |---|---|---|---|
 | `openagents-org/openagents` (public) | `develop` | The open-source, self-hostable mainline. Core work lands there first. | Preview, npm publish of the agent connector, core tests. |
 | `openagents-org/openagents` (public) | `release` | Self-hosted release track, tagged `workspace-vX.Y.Z`. | Nothing deploys. |
-| this repo (private) | `main` | Hosted openagents.org production. | Deploys production (see below). |
+| this repo (private) | `main` | Where PRs and open-source pulls land. Default branch. | Nothing deploys. |
+| this repo (private) | `release` | Hosted openagents.org production. | Deploys production (see below). |
 
 ## What belongs where
 
@@ -28,23 +29,31 @@ It was split off the public repo's `openagents-release` branch on 2026-12-22; th
 
 1. Check what will come in: `git fetch https://github.com/openagents-org/openagents.git develop && git log --no-merges main..FETCH_HEAD`.
 2. Run `gh workflow run sync-upstream.yml -R openagents-org/openagents-cloud` (optional `-f ref=<develop sha>`).
-   It merges that public `develop` commit into `main` and pushes with the sync deploy key.
+   It merges that public `develop` commit into `main` and pushes with the sync deploy key. It does not deploy; release afterwards.
    - If the merge conflicts, nothing is pushed. Open a PR into `main` that merges that commit and resolves the
      conflicts, keeping this repo's side for cloud paths. Never use `merge -s ours`.
    - The cloud-layer guard (`CLOUD_LAYER_FILES` in the workflow) fails the run if a cloud-only file would be missing.
      Update the list whenever you add or retire a cloud module.
 3. Production schema changes, migrations, backfills and data repair need the user's explicit agreement first.
 
-## What a push to `main` deploys
+## Shipping to production
+
+`main` does not deploy. To ship what is on `main`, run
+`gh workflow run release.yml -R openagents-org/openagents-cloud` (optional `-f ref=<sha on main>`). It fast-forwards
+`release` to that commit. Never push to `release` directly, and don't open PRs into it: if `release` ever gets a
+commit that is not on `main`, the release job stops until that commit is merged into `main`.
+Release only on the user's word.
+
+A push to `release` then deploys:
 
 - **Backend:** `deploy-digitalocean.yml` rolls out to the DigitalOcean nodes (secondary, then primary; see
   `workspace/operations/digitalocean/cd/README.md`), **only when** `workspace/backend/**` or the deployment files
-  changed. Retry by hand: `gh workflow run deploy-digitalocean.yml --ref main`.
-- **Front end:** Vercel project `openagents-workspace` (production branch `main`).
+  changed. Retry by hand: `gh workflow run deploy-digitalocean.yml --ref release`.
+- **Front end:** Vercel project `openagents-workspace` (production branch `release`; other branches get preview builds).
 - **Desktop bundle:** when `workspace/frontend` changed, `workspace-bundle-publish.yml` signs the bundle and publishes
   it to the R2 feed installed launchers update from (checked every 30 minutes). To pull a bad bundle, revert the
-  change on `main`; the revert's publish supersedes it.
-- Confirm after a release: `gh run list --workflow deploy-digitalocean.yml`, the Vercel deployment for `main`, and
+  change on `main` and release; the revert's publish supersedes it.
+- Confirm after a release: `gh run list --workflow deploy-digitalocean.yml`, the Vercel deployment for `release`, and
   `gh run list --workflow workspace-bundle-publish.yml`.
 
 ## Builds and tests here
@@ -53,8 +62,8 @@ It was split off the public repo's `openagents-release` branch on 2026-12-22; th
 - The core test suites run in the public repo. Here only the Jam tests and the desktop bundle check run.
 - Linux jobs take their runner from the repository variable `LINUX_RUNNER` (our own machine) and fall back to
   GitHub's machines when it is unset. Write new workflows the same way.
-- **No branch rule protects `main`** (not available on this plan). Do not push to it directly: use a PR or the sync
-  workflow.
+- **No branch rule protects `main` or `release`** (not available on this plan). Do not push to either directly: use a
+  PR or the sync workflow for `main`, and the release workflow for `release`.
 
 ## Not moved yet
 

@@ -3,20 +3,17 @@ name: Pull open source into the cloud repo
 # The only sanctioned way to bring core changes into the hosted product.
 #
 #   openagents-org/openagents (public)   develop = open-source mainline; core work lands there first
-#   this repo (private)                  main    = hosted openagents.org production
-#                                                  = develop + the cloud-only layer
+#   this repo (private)                  main    = develop + the cloud-only layer; nothing deploys from it
+#                                        release = hosted openagents.org production (release.yml)
 #
-# A push to main deploys: the DigitalOcean backend (when backend files changed),
-# the Vercel front end, and the desktop Workspace bundle.
+# This only brings the changes into main. Ship them with release.yml.
 #
 # This workflow MERGES a public develop commit into main. If the merge conflicts,
 # nothing is pushed: resolve it in a PR into main that merges that commit. After
 # merging, the cloud-layer guard fails the run if any cloud-only file would
 # disappear from production (e.g. a develop deletion leaking through).
 #
-# It pushes with a deploy key (CLOUD_SYNC_SSH_KEY) rather than the workflow
-# token, because a push made with the workflow token starts no other workflow
-# and production would not deploy.
+# It pushes with a deploy key (CLOUD_SYNC_SSH_KEY), the same one release.yml uses.
 #
 # Run it from the Actions tab or:  gh workflow run sync-upstream.yml
 # Optionally pass `ref` to pull an older develop commit instead of HEAD.
@@ -185,7 +182,7 @@ jobs:
             if [ ! -e "$f" ]; then echo "::error::cloud-layer file missing after merge: $f"; MISSING=1; fi
           done <<< "$CLOUD_LAYER_FILES"
           if [ "$MISSING" = 1 ]; then
-            echo "Refusing to deploy a production tree without the cloud layer. Restore it in a PR into main first."
+            echo "Refusing to push a tree without the cloud layer. Restore it in a PR into main first."
             exit 1
           fi
 

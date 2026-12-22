@@ -1,10 +1,10 @@
 name: Jam tests
 
-# OpenAgents Jam's own tests, on PRs into main that touch Jam: the backend share-link suite (~15 s) and the frontend
+# OpenAgents Jam's own tests, on PRs into main or release that touch Jam: the backend share-link suite (~15 s) and the frontend
 # Jam suites (~1 min). The core test suites run in the public repo (openagents-org/openagents), not here.
 on:
   pull_request:
-    branches: [main]
+    branches: [main, release]
     paths:
       - 'workspace/backend/app/services/guest_links.py'
       - 'workspace/backend/app/services/jam_mcp.py'
