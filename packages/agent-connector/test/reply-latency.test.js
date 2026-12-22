@@ -309,6 +309,58 @@ describe('Codex: the reference once per thread', () => {
   });
 });
 
+describe('Codex: a lead-in line is not posted as the answer', { skip: IS_WINDOWS }, () => {
+  let root;
+  const script = (name, lines) => {
+    const entry = path.join(root, `${name}.js`);
+    fs.writeFileSync(entry, [
+      "process.stdin.resume();",
+      "process.stdin.on('end', () => {",
+      "  const out = (e) => process.stdout.write(JSON.stringify(e) + '\\n');",
+      "  out({ type: 'thread.started', thread_id: 't-1' });",
+      "  out({ type: 'turn.started' });",
+      ...lines,
+      "  out({ type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 1 } });",
+      "  process.exit(0);",
+      "});",
+    ].join('\n'));
+    const bin = path.join(root, name);
+    fs.writeFileSync(bin, `#!/bin/sh\nexec "${process.execPath}" "${entry}" "$@"\n`);
+    fs.chmodSync(bin, 0o755);
+    return bin;
+  };
+  const LEAD = "  out({ type: 'item.completed', item: { id: 'i1', type: 'agent_message', text: 'I will check the agent list.' } });";
+  const CMD = "  out({ type: 'item.completed', item: { id: 'i2', type: 'command_execution', command: 'curl x', exit_code: 0, output: '' } });";
+  before(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'oa-codex-leadin-')); });
+  after(() => { fs.rmSync(root, { recursive: true, force: true }); });
+  const make = () => Object.assign(Object.create(CodexAdapter.prototype), {
+    agentEnv: { ...process.env }, _channelThreads: {}, _channelProcesses: {}, workingDir: root,
+    _log() {}, _saveSessions() {}, _stoppedBeforeStart: () => false, _stopRequestedDuringTurn: () => false,
+    _effectiveMode: () => 'execute',
+    sendThinking: async () => {}, sendStatus: async () => {},
+  });
+
+  it('says so when Codex ends after its commands with no final answer', async () => {
+    const bin = script('codex-empty', [LEAD, CMD]);
+    const r = await make()._spawnCodex([bin, 'exec', '--json'], process.env, 'c1', 'hi');
+    assert.ok(r.responseText.startsWith('I will check the agent list.'));
+    assert.ok(r.responseText.includes(CodexAdapter.NO_FINAL_ANSWER_NOTE));
+  });
+
+  it('leaves a real final answer alone', async () => {
+    const bin = script('codex-final', [LEAD, CMD,
+      "  out({ type: 'item.completed', item: { id: 'i3', type: 'agent_message', text: 'yumi' } });"]);
+    const r = await make()._spawnCodex([bin, 'exec', '--json'], process.env, 'c1', 'hi');
+    assert.strictEqual(r.responseText, 'yumi');
+  });
+
+  it('leaves an answer with no commands alone', async () => {
+    const bin = script('codex-plain', [LEAD]);
+    const r = await make()._spawnCodex([bin, 'exec', '--json'], process.env, 'c1', 'hi');
+    assert.strictEqual(r.responseText, 'I will check the agent list.');
+  });
+});
+
 describe('Codex: the reply does not wait for the process to exit', { skip: IS_WINDOWS }, () => {
   let root;
   let bin;
@@ -417,5 +469,78 @@ describe('Codex on Windows: JSON bodies from PowerShell', () => {
     assert.strictEqual(a._usesPowershell(false), false);
     a._codexBin = 'wsl:/usr/bin/codex';
     assert.strictEqual(a._usesPowershell(true), false);
+  });
+});
+
+describe('Codex workspace skill', () => {
+  const skillName = prompts.workspaceSkillName('bot');
+  let dir;
+  before(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oa-codex-skill-')); });
+  after(() => { fs.rmSync(dir, { recursive: true, force: true }); });
+
+  const adapterIn = (env) => {
+    const a = Object.create(CodexAdapter.prototype);
+    Object.assign(a, {
+      agentName: 'bot', workspaceId: 'ws1', endpoint: 'https://ws.example', token: 'tok',
+      workingDir: dir, agentEnv: env, disabledModules: new Set(), _mode: 'execute', _codexBin: 'codex',
+      _log: () => {}, pinnedPromptOpts: () => ({}),
+    });
+    return a;
+  };
+  const skillFile = () => path.join(dir, '.codex', 'skills', skillName, 'SKILL.md');
+
+  it('the first request carries a pointer, the file carries the commands', () => {
+    const full = prompts.buildCodexWorkspaceReference(BASE);
+    const short = prompts.buildCodexWorkspaceReference({ ...BASE, skillName });
+    assert.ok(short.length < full.length / 4, `${short.length} of ${full.length}`);
+    assert.ok(!short.includes('X-Workspace-Token'));
+    assert.ok(!short.includes('/v1/todos'));
+    assert.match(short, new RegExp(`\\.codex/skills/${skillName}/SKILL\\.md`));
+    // what must hold without reading the file: the to-do rule, the mode, the channel rule
+    assert.ok(short.includes(prompts.TODO_RULE));
+    assert.match(short, /Mode: EXECUTE/);
+    assert.match(short, /CURRENT_CHANNEL/);
+    const file = prompts.buildCodexSkillMd(BASE);
+    assert.match(file, new RegExp(`^---\\nname: ${skillName}\\ndescription: "[^"\\n]+"\\n---\\n`));
+    assert.ok(file.includes('X-Workspace-Token: tok'));
+    assert.match(file, /\/v1\/todos/);
+    assert.ok(!file.includes('channel-aaa'));
+  });
+
+  it('the file gets the PowerShell form when the reference would', () => {
+    assert.ok(prompts.buildCodexSkillMd({ ...BASE, powershell: true }).includes('Invoke-RestMethod'));
+    assert.ok(!prompts.buildCodexSkillMd(BASE).includes('Invoke-RestMethod'));
+  });
+
+  it('on by default: writes the file owner-only and sends the pointer', () => {
+    const a = adapterIn({});
+    const ref = a._buildWorkspaceReference('channel-aaa');
+    assert.ok(!ref.includes('/v1/todos'));
+    assert.ok(fs.readFileSync(skillFile(), 'utf-8').includes('X-Workspace-Token: tok'));
+    if (!IS_WINDOWS) assert.strictEqual(fs.statSync(skillFile()).mode & 0o777, 0o600);
+    // same text for every thread of the agent, and the file is not rewritten when unchanged
+    const mtime = fs.statSync(skillFile()).mtimeMs;
+    assert.strictEqual(a._buildWorkspaceReference('channel-bbb'), ref);
+    assert.strictEqual(fs.statSync(skillFile()).mtimeMs, mtime);
+  });
+
+  it('OPENAGENTS_CODEX_WORKSPACE_SKILL=0: the commands stay in the request, and a file with its token is removed', () => {
+    assert.ok(fs.existsSync(skillFile()));
+    for (const off of ['0', 'false', 'off']) {
+      adapterIn({})._buildWorkspaceReference('c');
+      const ref = adapterIn({ OPENAGENTS_CODEX_WORKSPACE_SKILL: off })._buildWorkspaceReference('c');
+      assert.ok(!fs.existsSync(skillFile()), off);
+      assert.match(ref, /\/v1\/todos/);
+    }
+  });
+
+  it('falls back to the full request when the file cannot be written', () => {
+    const a = adapterIn({});
+    fs.rmSync(path.join(dir, '.codex'), { recursive: true, force: true });
+    fs.writeFileSync(path.join(dir, '.codex'), 'not a folder');
+    assert.match(a._buildWorkspaceReference('c'), /\/v1\/todos/);
+    fs.rmSync(path.join(dir, '.codex'), { force: true });
+    a.workingDir = '';
+    assert.match(a._buildWorkspaceReference('c'), /\/v1\/todos/);
   });
 });
