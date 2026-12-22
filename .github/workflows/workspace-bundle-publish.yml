@@ -3,7 +3,7 @@ name: Publish Workspace Desktop Bundle
 # Ships the Workspace front end to installed desktop launchers without a
 # launcher release.
 #
-# Part of shipping to openagents.org: a push to openagents-release that changes
+# Part of shipping to openagents.org: a push to main that changes
 # the front end builds its desktop target — the same bundle the installer
 # ships — from that commit, signs it, and publishes it to the feed the
 # launcher checks, the way the same push deploys the web app on Vercel:
@@ -23,7 +23,7 @@ name: Publish Workspace Desktop Bundle
 # packages/launcher/src/main/bundle-ota.
 #
 # Lives on develop like every workflow here (.github is the same on both
-# branches); it only ever builds and publishes openagents-release.
+# branches); it only ever builds and publishes main.
 #
 # Two jobs, because the signing key cannot be revoked from launchers already
 # installed, and a page it signs gets the launcher's bridge (pairing the
@@ -42,21 +42,21 @@ name: Publish Workspace Desktop Bundle
 # WORKSPACE_BUNDLE_SIGNING_KEY (ed25519 PKCS#8 PEM; its public half is in
 # packages/launcher/src/main/bundle-ota/manifest.ts) must be a secret of the
 # `workspace-bundle-publish` environment, not of the repository, and that
-# environment restricted to the openagents-release branch, so that no other
+# environment restricted to the main branch, so that no other
 # branch's workflow can read it. The R2 secrets are the ones the launcher
 # release uses. Without the key the build still runs, and nothing is
 # published.
 
 on:
   push:
-    branches: [openagents-release]
+    branches: [main]
     paths:
       - "workspace/frontend/**"
       - "packages/launcher/scripts/pack-workspace-bundle.mjs"
       - "packages/launcher/scripts/check-workspace-bundle.mjs"
       - ".github/actions/workspace-frontend-deps/**"
       - ".github/workflows/workspace-bundle-publish.yml"
-  # Run from openagents-release to publish its current tip by hand.
+  # Run from main to publish its current tip by hand.
   workflow_dispatch:
     inputs:
       force:
@@ -82,8 +82,8 @@ jobs:
   build:
     # The hosted feed carries the hosted front end only. A dispatch from any
     # other branch would publish a build without the hosted layer to everyone.
-    if: github.ref == 'refs/heads/openagents-release'
-    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     # No secrets in this job, ever: see the header.
     permissions:
@@ -173,10 +173,10 @@ jobs:
 
   publish:
     needs: build
-    if: github.ref == 'refs/heads/openagents-release' && needs.build.outputs.publish == 'true'
-    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && needs.build.outputs.publish == 'true'
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
-    # Holds WORKSPACE_BUNDLE_SIGNING_KEY; restricted to openagents-release.
+    # Holds WORKSPACE_BUNDLE_SIGNING_KEY; restricted to main.
     environment: workspace-bundle-publish
     permissions:
       contents: read

@@ -1,4 +1,21 @@
-# OpenAgents — notes for coding agents
+# OpenAgents Cloud — notes for coding agents
+
+> **This is the private cloud repo** (`openagents-org/openagents-cloud`), the hosted openagents.org product.
+> It was split off the public repo's `openagents-release` branch on 2026-12-22 and is **not live yet**:
+> until the switch-over, production still deploys from `openagents-release` in `openagents-org/openagents`,
+> and the sections below still describe that setup.
+>
+> How this repo is meant to work once it is live:
+>
+> - **Core work lands in the public repo first** (`openagents-org/openagents`, branch `develop`). Bring it here with
+>   `gh workflow run sync-upstream.yml -R openagents-org/openagents-cloud`. Never copy cloud-only code to the public repo.
+> - **Cloud-only features** (Jam, credits, analytics, growth tools) are built here, with PRs into `main`.
+> - **`main` is production.** A push deploys the backend (only when `workspace/backend/**` or the deployment files
+>   changed), the Vercel front end and the desktop Workspace bundle.
+> - **Tests:** the core suites run in the public repo. Here only the Jam tests and the bundle check run.
+> - **Runner:** Linux jobs run on the runner named by the repository variable `LINUX_RUNNER`, or on GitHub's
+>   machines when it is unset. Private-repo minutes are limited, so keep new workflows on that variable.
+> - **No branch rules** protect `main` on the current GitHub plan. Do not push to it directly; use a PR or the sync workflow.
 
 ## Branches
 
