@@ -1,4 +1,5 @@
 import { normalizePolicyRequirements } from './approvals';
+import { parseUsageSummary, type UsageRange, type UsageScope, type UsageSummary } from '@/lib/token-usage';
 import { FileFetchError } from './file-load-failure';
 import { currentCatalogEntry } from './agent-catalog-renames';
 import { getApiBaseUrl, getProjectPreviewUrl } from '@/lib/api-base';
@@ -2976,6 +2977,14 @@ class WorkspaceApi {
     });
     const raw = await this.request<GrantPreview>(`/v1/grants/preview?${params}`);
     return { items: raw?.items || [] };
+  }
+
+  /** Tokens agents reported for their replies, summed for the usage page. */
+  async getTokenUsage(days: UsageRange, scope?: UsageScope, agent?: string | null): Promise<UsageSummary> {
+    const params = new URLSearchParams({ network: this.requireWorkspace(), days: String(days) });
+    if (scope) params.set('scope', scope);
+    if (agent) params.set('agent', agent);
+    return parseUsageSummary(await this.request<Record<string, unknown>>(`/v1/usage?${params}`));
   }
 
   /** What the workspace recorded of an agent's work (replies, threads) over the last 7 and 30 days. */

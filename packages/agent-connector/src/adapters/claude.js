@@ -24,11 +24,14 @@ const { spawn } = require('../wsl');
 const BaseAdapter = require('./base');
 const { formatAttachmentsForPrompt, SESSION_DEFAULT_RE, generateSessionTitle, stripCliNoise, CREDIT_EXHAUSTED, REGION_BLOCKED } = require('./utils');
 const { buildClaudeSystemPrompt, buildClaudeSkillMd, buildPinnedSections, workspaceSkillName, buildChannelHeader } = require('./workspace-prompt');
+const { excludeDirFromGit } = require('./git-exclude');
 const { pinnedFingerprint, sampleRecap } = require('./decision-log');
 const { defaultAgentWorkdir, whichBinary, whereBinary } = require('../paths');
 const { isPostinstallStub } = require('../postinstall-stub');
 const { claudeConfigDir, claudeProjectDir, findClaudeTranscript, stageTranscript } = require('../host-agent');
 const { pendingImport } = require('../session-imports');
+const { usageFromClaudeResult } = require('../usage');
+const { windowsCrash } = require('../windows-crash');
 
 const IS_WINDOWS = process.platform === 'win32';
 const DAEMON_STOP_NOTICE = 'Task interrupted — daemon restarting. Send another message to continue.';
@@ -524,6 +527,38 @@ class ClaudeAdapter extends BaseAdapter {
   }
 
   /** Save a channel's CLI session — never one a guest's turn ran in. */
+  /**
+   * Running token totals per Claude session id, kept across restarts: the
+   * CLI's totals run on for the whole session (see usageFromClaudeResult).
+   */
+  _sessionUsage() {
+    if (!this._sessionUsageTotals) {
+      this._sessionUsageTotals = {};
+      try {
+        const saved = JSON.parse(fs.readFileSync(this._sessionUsageFile(), 'utf-8'));
+        if (saved && typeof saved === 'object') this._sessionUsageTotals = saved;
+      } catch {}
+    }
+    return this._sessionUsageTotals;
+  }
+
+  _sessionUsageFile() {
+    return this._sessionsFile.replace(/\.json$/, '.usage.json');
+  }
+
+  _saveSessionUsage(sessionId, totals) {
+    const all = this._sessionUsage();
+    delete all[sessionId];
+    all[sessionId] = totals;
+    // Sessions come and go (guest runs, resets); keep the most recent ones.
+    const ids = Object.keys(all);
+    for (const id of ids.slice(0, Math.max(0, ids.length - 300))) delete all[id];
+    try {
+      fs.mkdirSync(path.dirname(this._sessionUsageFile()), { recursive: true });
+      fs.writeFileSync(this._sessionUsageFile(), JSON.stringify(all));
+    } catch {}
+  }
+
   _rememberSession(pp, sessionId) {
     if (!sessionId || pp.spawnMode === 'guest' || this._effectiveMode(pp.msgChannel) === 'guest') return;
     this._channelSessions[pp.msgChannel] = sessionId;
@@ -699,6 +734,8 @@ class ClaudeAdapter extends BaseAdapter {
     fs.writeFileSync(skillFile, skillContent, { encoding: 'utf-8', mode: 0o600 });
     fs.chmodSync(skillFile, 0o600);
     this._log(`Wrote workspace skill to ${skillFile}`);
+    // The token must not be staged by a `git add -A` in the user's project.
+    excludeDirFromGit(skillDir, { log: (m) => this._log(m) });
 
     return { cmd, skillFile };
   }
@@ -1157,6 +1194,15 @@ class ClaudeAdapter extends BaseAdapter {
         }
       } else if (eventType === 'result') {
         pp.awaitingToolResult = false;
+        // The tokens this turn cost, sub-agents included (see usageFromClaudeResult).
+        // Counting must never get in the way of the reply itself.
+        try {
+          const counted = usageFromClaudeResult(event, sessionId ? this._sessionUsage()[sessionId] : null);
+          pp.turnUsage = counted.usage;
+          if (counted.totals && sessionId) this._saveSessionUsage(sessionId, counted.totals);
+        } catch {
+          pp.turnUsage = null;
+        }
         if (event.is_error) {
           // Capture the error so _handleMessage can surface it to the user.
           // Without this, an auth/API failure (e.g. 401 invalid token) is only
@@ -1183,7 +1229,7 @@ class ClaudeAdapter extends BaseAdapter {
           const trailing = pp.lastResponseText.join('\n').trim();
           if (trailing && !event.is_error) {
             this._resetIdleTimer(pp.msgChannel);
-            try { await this.sendResponse(pp.msgChannel, trailing, { model: pp.responseModel }); } catch {}
+            try { await this.sendResponse(pp.msgChannel, trailing, { model: pp.responseModel, usage: pp.turnUsage }); } catch {}
           }
           pp.lastResponseText.length = 0;
           // The plan nudge was held back while background work ran (see
@@ -1268,6 +1314,7 @@ class ClaudeAdapter extends BaseAdapter {
    */
   _sendToPersistentProc(pp, content) {
     pp.responseModel = null;
+    pp.turnUsage = null;
     pp.lastResponseText = [];
     pp.lastErrorText = '';
     pp.errorWithoutText = false;
@@ -1444,7 +1491,7 @@ class ClaudeAdapter extends BaseAdapter {
         ? ''
         : String(finalResponse || '').split(pp.lastErrorText).join('').trim();
       if (answer) {
-        try { await this.sendResponse(msgChannel, answer, { statusKind: 'error', model: pp.responseModel }); } catch {}
+        try { await this.sendResponse(msgChannel, answer, { statusKind: 'error', model: pp.responseModel, usage: pp.turnUsage }); } catch {}
       }
       try { await this.sendError(msgChannel, GUEST_ERROR_TEXT); } catch {}
       return { reset: false };
@@ -1458,7 +1505,7 @@ class ClaudeAdapter extends BaseAdapter {
     const empty = !finalResponse && !pp.lastErrorText && !pp.everPostedAnything;
     if (!empty) delete this._emptyTurns[msgChannel];
     if (finalResponse && !onlyError) {
-      try { await this.sendResponse(msgChannel, finalResponse, { statusKind: pp.lastErrorText ? 'error' : 'completed', model: pp.responseModel }); } catch {}
+      try { await this.sendResponse(msgChannel, finalResponse, { statusKind: pp.lastErrorText ? 'error' : 'completed', model: pp.responseModel, usage: pp.turnUsage }); } catch {}
     } else if (pp.lastErrorText) {
       try { await this.sendError(msgChannel, this._formatClaudeError(pp.lastErrorText)); } catch {}
     } else if (empty) {
@@ -1895,7 +1942,14 @@ class ClaudeAdapter extends BaseAdapter {
             if (detail) {
               try { await this.sendError(msgChannel, this._formatClaudeError(detail)); } catch {}
             } else {
-              try { await this.sendError(msgChannel, `No response generated (exit code ${result.code === undefined ? 'unknown' : result.code}). Please try again.`); } catch {}
+              // "exit code 3221226505" on five messages in a row told the user
+              // nothing (daily errors dashboard, 2026-12-21): Windows stopped it.
+              const crash = windowsCrash(result.code);
+              const text = crash
+                ? `Claude Code stopped before replying (${crash.hex}: ${crash.what}). Send the message again; if it keeps `
+                  + 'happening, restart the computer, then update or reinstall Claude Code.'
+                : `No response generated (exit code ${result.code === undefined ? 'unknown' : result.code}). Please try again.`;
+              try { await this.sendError(msgChannel, text); } catch {}
             }
           }
           break;

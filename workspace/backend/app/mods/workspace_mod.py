@@ -2318,6 +2318,10 @@ async def _route_message_posted(event: Event, ctx: PipelineContext) -> Optional[
             # the router checks session_error and returns an error response.
             return event
 
+    # Tokens the reply cost, when the agent's connector reported them.
+    from app.services.token_usage import record_reply_usage
+    record_reply_usage(db, str(workspace.id), event)
+
     # An agent a guest brought into a jam (OpenAgents Share) only replies, whatever the
     # message type:
     # what it posts never starts another agent, so a guest can't drive the

@@ -471,6 +471,26 @@ html.dark:has([data-jam-type]) {
 html:has([data-jam-type]) [data-mention]:not([data-self-mention]) { color: #6d28d9; background: none; padding-inline: 0; }
 html.dark:has([data-jam-type]) [data-mention]:not([data-self-mention]) { color: #a78bfa; }
 
+/* Usage page: one hue per agent in the daily chart. Light and dark steps of
+   the same hues, in an order whose neighbours stay apart for colour-blind
+   readers; agents past the fifth fold into the neutral "Other". */
+.usage-viz {
+  --usage-series-1: #257de0;
+  --usage-series-2: #f47230;
+  --usage-series-3: #00b894;
+  --usage-series-4: #f2a600;
+  --usage-series-5: #ee7fac;
+  --usage-series-other: #a3a3a3;
+}
+.dark .usage-viz {
+  --usage-series-1: #338ced;
+  --usage-series-2: #e76624;
+  --usage-series-3: #00a888;
+  --usage-series-4: #d28e05;
+  --usage-series-5: #e24d8b;
+  --usage-series-other: #737373;
+}
+
 /* Dictation: while the message box listens, a thin ring of colour turns
    around it and a soft glow behind it follows the voice (--lvl, 0 to 1, set
    by the level meter). While the recording is written out the ring turns

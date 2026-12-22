@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import {
-  CircleUser, ClipboardCheck, Gift, Globe, KeyRound, Lock, MonitorSmartphone, Plug, Settings2,
+  ChartNoAxesColumn, CircleUser, ClipboardCheck, Gift, Globe, KeyRound, Lock, MonitorSmartphone, Plug, Settings2,
   ShieldCheck, SlidersHorizontal, Users, type LucideIcon,
 } from 'lucide-react';
 import { canAccessSettingsSection } from '@/components/settings/admin-context';
@@ -22,6 +22,7 @@ export const SETTINGS_GROUPS: { labelKey: MessageKey; sections: Section[] }[] = 
       { slug: 'preferences', labelKey: 'admin.navPreferences', icon: SlidersHorizontal },
       { slug: 'connected-apps', labelKey: 'admin.navConnectedApps', icon: Plug },
       { slug: 'api-credits', labelKey: 'admin.navApiCredits', icon: Gift },
+      { slug: 'usage', labelKey: 'usage.navLabel', icon: ChartNoAxesColumn },
     ],
   },
   {
