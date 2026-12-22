@@ -1,69 +1,70 @@
 # OpenAgents Cloud — notes for coding agents
 
-> **This is the private cloud repo** (`openagents-org/openagents-cloud`), the hosted openagents.org product.
-> It was split off the public repo's `openagents-release` branch on 2026-12-22 and is **not live yet**:
-> until the switch-over, production still deploys from `openagents-release` in `openagents-org/openagents`,
-> and the sections below still describe that setup.
->
-> How this repo is meant to work once it is live:
->
-> - **Core work lands in the public repo first** (`openagents-org/openagents`, branch `develop`). Bring it here with
->   `gh workflow run sync-upstream.yml -R openagents-org/openagents-cloud`. Never copy cloud-only code to the public repo.
-> - **Cloud-only features** (Jam, credits, analytics, growth tools) are built here, with PRs into `main`.
-> - **`main` is production.** A push deploys the backend (only when `workspace/backend/**` or the deployment files
->   changed), the Vercel front end and the desktop Workspace bundle.
-> - **Tests:** the core suites run in the public repo. Here only the Jam tests and the bundle check run.
-> - **Runner:** Linux jobs run on the runner named by the repository variable `LINUX_RUNNER`, or on GitHub's
->   machines when it is unset. Private-repo minutes are limited, so keep new workflows on that variable.
-> - **No branch rules** protect `main` on the current GitHub plan. Do not push to it directly; use a PR or the sync workflow.
+This is the **private cloud repo** (`openagents-org/openagents-cloud`): the hosted openagents.org product.
+It is the open-source project (`openagents-org/openagents`, branch `develop`) **plus the cloud-only layer**.
+It was split off the public repo's `openagents-release` branch on 2026-12-22; that branch is frozen.
 
-## Branches
+## Two repos
 
-| Branch | What it is | What a push does |
-|---|---|---|
-| `develop` | The open-source, self-hostable mainline. Default branch; all normal PRs target it. | Preview at workspace-preview.openagents.org (see `workspace/AGENTS.md`); npm publish of the agent connector on version bumps. |
-| `openagents-release` | Hosted openagents.org production = `develop` **plus the hosted layer** (code that only applies to the openagents.org platform). | Deploys production: DigitalOcean backend (`deploy-digitalocean.yml`) and the Vercel frontend (project `openagents-workspace`, production branch). |
-| `release` | Self-hosted release track. Always a fast-forward of `develop`; each release is tagged `workspace-vX.Y.Z`. | Nothing deploys. Vercel skips it on purpose. |
-
-Never push directly to `openagents-release` or `release`; rulesets block it.
+| Repo | Branch | What it is | What a push does |
+|---|---|---|---|
+| `openagents-org/openagents` (public) | `develop` | The open-source, self-hostable mainline. Core work lands there first. | Preview, npm publish of the agent connector, core tests. |
+| `openagents-org/openagents` (public) | `release` | Self-hosted release track, tagged `workspace-vX.Y.Z`. | Nothing deploys. |
+| this repo (private) | `main` | Hosted openagents.org production. | Deploys production (see below). |
 
 ## What belongs where
 
-- **`develop` must stay open-source and self-hostable.** Don't add openagents.org-only features to it: analytics or tracking (PostHog, GA), the API credits campaign or pilot grants, platform growth or marketing tools, hosted-only integrations, or hardcoded openagents.org infrastructure that a self-hoster can't override.
-- **Hosted-only code lives only on `openagents-release`.** Put it there with a PR whose base is `openagents-release` (merge commit, no squash). Keep hosted code in separate modules, and keep its hooks into core files small. Every `develop` change then merges into production cleanly.
-- Optional third-party integrations that self-hosters can use with their own credentials stay in `develop`, gated by env vars. Example: BrowserFabric through `BROWSERFABRIC_API_KEY`, which falls back to local Playwright when unset.
-- Clients (the agent connector, SDK and launcher) default to openagents.org so hosted onboarding has no setup. Every endpoint must also be overridable for self-hosting, and the override must be documented.
-- The Python SDK (`pip install openagents`: network core, mods, LLM providers, tools, Studio) lives in `openagents-org/openagents-sdk`, not here. Make SDK changes there; CI rejects an `sdk/` folder in this repo. The backend's ONM modules are its own copy in `workspace/backend/openagents/core/`.
-- Don't delete or rewrite alembic migrations on `develop`, even for removed hosted features. The chain is linear and production databases depend on it.
+- **Core work goes to the public repo first**, as a PR into its `develop`. Then pull it in here (next section). Don't
+  build core features here and copy them out.
+- **Cloud-only code lives only here**, as PRs into `main` (merge commit, no squash): OpenAgents Jam (share links,
+  guest links on threads, cloud copies), the API credits campaign and pilot grants, analytics and tracking,
+  growth and marketing tools, hosted-only integrations.
+- **Never copy cloud-only code into the public repo**, and never push this repo's branches there.
+- Keep cloud code in separate modules, and keep its hooks into core files small. Every public change then merges
+  in cleanly. 100 shared files already differ, so this matters.
+- Don't delete or rewrite alembic migrations. The chain is linear and production databases depend on it.
 
-## Shipping to hosted production (openagents.org)
+## Bringing open-source changes in
 
-1. Merge the change into `develop`, or into `openagents-release` if it is hosted-only.
-2. Check what will ship: `git log --no-merges origin/openagents-release..origin/develop`. Other agents promote too, so don't rely on what you last saw.
-3. Run `gh workflow run promote-release.yml -R openagents-org/openagents` (optional `-f ref=<develop sha>`). It merges the `develop` commit into `openagents-release` and pushes with the promotion deploy key.
-   - If the merge conflicts, nothing is pushed. Open a PR into `openagents-release` that merges `develop` and resolves the conflicts, then rerun.
-   - The hosted-layer guard (`HOSTED_LAYER_FILES` in the workflow) fails the run if a hosted-only file would be missing from production. Don't "fix" this by editing the list unless that hosted feature is really being retired. Update the list whenever you add or retire a hosted module.
-4. The push starts the DigitalOcean rollout (secondary node, then primary; see `workspace/operations/digitalocean/cd/README.md`) and the Vercel production deploy, and — when the front end changed — the desktop app's Workspace bundle publish. Confirm they finished: `gh run list --workflow deploy-digitalocean.yml`, the Vercel deployment for `openagents-release`, and `gh run list --workflow workspace-bundle-publish.yml`.
-5. Production schema changes, migrations, backfills and data repair need the user's explicit agreement first. Preview authorization doesn't count.
+1. Check what will come in: `git fetch https://github.com/openagents-org/openagents.git develop && git log --no-merges main..FETCH_HEAD`.
+2. Run `gh workflow run sync-upstream.yml -R openagents-org/openagents-cloud` (optional `-f ref=<develop sha>`).
+   It merges that public `develop` commit into `main` and pushes with the sync deploy key.
+   - If the merge conflicts, nothing is pushed. Open a PR into `main` that merges that commit and resolves the
+     conflicts, keeping this repo's side for cloud paths. Never use `merge -s ours`.
+   - The cloud-layer guard (`CLOUD_LAYER_FILES` in the workflow) fails the run if a cloud-only file would be missing.
+     Update the list whenever you add or retire a cloud module.
+3. Production schema changes, migrations, backfills and data repair need the user's explicit agreement first.
 
-## Cutting a self-hosted release
+## What a push to `main` deploys
 
-`gh workflow run selfhost-release.yml -R openagents-org/openagents -f version=X.Y.Z` (optional `-f ref=<develop sha>`). It:
+- **Backend:** `deploy-digitalocean.yml` rolls out to the DigitalOcean nodes (secondary, then primary; see
+  `workspace/operations/digitalocean/cd/README.md`), **only when** `workspace/backend/**` or the deployment files
+  changed. Retry by hand: `gh workflow run deploy-digitalocean.yml --ref main`.
+- **Front end:** Vercel project `openagents-workspace` (production branch `main`).
+- **Desktop bundle:** when `workspace/frontend` changed, `workspace-bundle-publish.yml` signs the bundle and publishes
+  it to the R2 feed installed launchers update from (checked every 30 minutes). To pull a bad bundle, revert the
+  change on `main`; the revert's publish supersedes it.
+- Confirm after a release: `gh run list --workflow deploy-digitalocean.yml`, the Vercel deployment for `main`, and
+  `gh run list --workflow workspace-bundle-publish.yml`.
 
-- fast-forwards `release` to that `develop` commit,
-- tags `workspace-vX.Y.Z`,
-- pushes `ghcr.io/openagents-org/openagents-workspace-backend:X.Y.Z` (and `:latest` unless it's a pre-release such as `1.0.0-rc.1`),
-- creates a GitHub Release.
+## Builds and tests here
 
-Self-hosters build the frontend from source with `workspace/docker-compose.prod.yml`, because its API URL is baked in at build time. Self-hosting docs are in `workspace/README.md`.
+- This is a private repo on the Free plan: **build minutes are limited** (2,000 a month; Mac counts ten times).
+- The core test suites run in the public repo. Here only the Jam tests and the desktop bundle check run.
+- Linux jobs take their runner from the repository variable `LINUX_RUNNER` (our own machine) and fall back to
+  GitHub's machines when it is unset. Write new workflows the same way.
+- **No branch rule protects `main`** (not available on this plan). Do not push to it directly: use a PR or the sync
+  workflow.
 
-## Other release tracks
+## Not moved yet
 
-- Launcher installers: tag `launcher-v*` / `desktop-v*` → `desktop-build.yml`. Tag a commit on `openagents-release` (promote first), not `develop`: the installer carries the hosted layer, and its built-in Workspace bundle is what the bundle feed above is compared against.
-- Agent connector (`@openagents-org/agent-launcher` on npm): version bump merged to `develop` → `agent-connector.yml`.
-- Workspace desktop bundle (the front end inside the launcher): part of step 4 above, not a separate release. A push to `openagents-release` that touches `workspace/frontend` → `workspace-bundle-publish.yml` signs it and publishes it to the R2 feed installed launchers update from (checked every 30 minutes), without a launcher release. A bundle that needs a newer launcher bridge (`workspace/frontend/desktop/host-api.ts`) waits for a launcher release that provides it. To pull a bad bundle, revert the change on `openagents-release` (via `develop` and a promote, or a PR into `openagents-release`): the revert's publish supersedes it, and launchers pick that up within ~30 minutes.
+- Launcher installers (`desktop-build.yml`, tags `launcher-v*` / `desktop-v*`): the build must come from this repo,
+  but installed apps update from the **public** repo's release page, so installers must still be published there.
+  Not set up yet; ask before tagging.
+- The preview host still tracks the public repo.
 
 ## Repo conventions
 
 - Commits must not contain `Co-Authored-By:` lines; CI rejects them.
-- Push over HTTPS with `gh`; the shared SSH key can't push to this repo.
+- Push over HTTPS with `gh`.
+- The Python SDK lives in `openagents-org/openagents-sdk`; CI rejects an `sdk/` folder here.
