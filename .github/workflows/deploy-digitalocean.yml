@@ -1,8 +1,16 @@
 name: Deploy workspace backend to DigitalOcean
 
+# Runs on a push to main that changes the backend or its deployment files; a
+# front-end-only change does not redeploy the backend nodes. Run it by hand to
+# retry. LINUX_RUNNER (repository variable) names our own runner; without it the
+# jobs run on GitHub's machines.
 on:
   push:
-    branches: [openagents-release]
+    branches: [main]
+    paths:
+      - 'workspace/backend/**'
+      - 'workspace/operations/digitalocean/**'
+      - '.github/workflows/deploy-digitalocean.yml'
   workflow_dispatch:
 
 permissions:
@@ -14,8 +22,8 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/openagents-release'
-    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -51,7 +59,7 @@ jobs:
 
   deploy:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     environment: digitalocean-production
     timeout-minutes: 45
     steps:
@@ -64,6 +72,7 @@ jobs:
       - name: Stage both nodes and request a rolling deployment
         env:
           RELEASE_SHA: ${{ github.sha }}
+          RELEASE_BRANCH: main
           DO_DEPLOY_SSH_KEY: ${{ secrets.DO_DEPLOY_SSH_KEY }}
           DO_DEPLOY_KNOWN_HOSTS: ${{ secrets.DO_DEPLOY_KNOWN_HOSTS }}
           DO_PRIMARY_HOST: ${{ vars.DO_PRIMARY_HOST }}

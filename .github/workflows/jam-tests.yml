@@ -1,11 +1,10 @@
 name: Jam tests
 
-# OpenAgents Jam's own tests, on PRs that touch Jam (into develop or
-# openagents-release): the backend share-link suite (~15 s) and the frontend
-# Jam suites (~1 min). The full backend suite (pytest.yml) is manual-only.
+# OpenAgents Jam's own tests, on PRs into main that touch Jam: the backend share-link suite (~15 s) and the frontend
+# Jam suites (~1 min). The core test suites run in the public repo (openagents-org/openagents), not here.
 on:
   pull_request:
-    branches: [develop, openagents-release]
+    branches: [main]
     paths:
       - 'workspace/backend/app/services/guest_links.py'
       - 'workspace/backend/app/services/jam_mcp.py'
@@ -34,7 +33,7 @@ on:
 
 jobs:
   backend:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
     - uses: actions/checkout@v4
@@ -51,11 +50,11 @@ jobs:
       env:
         PYTHONPATH: workspace/backend
       working-directory: workspace/backend
-      # test_jam_mcp.py and test_jam_cloud.py exist where the Jam MCP server and cloud copies do (openagents-release).
+      # test_jam_mcp.py and test_jam_cloud.py are listed this way so a missing file does not fail the run.
       run: pytest -q tests/test_share_links.py $(ls tests/test_jam_mcp.py tests/test_jam_cloud.py 2>/dev/null)
 
   frontend:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
     - uses: actions/checkout@v4
