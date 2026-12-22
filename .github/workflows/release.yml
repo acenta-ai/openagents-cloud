@@ -1,0 +1,98 @@
+name: Release main to production
+
+# The only sanctioned way to ship to hosted production (openagents.org).
+#
+#   main     where PRs and open-source pulls land; nothing deploys from it
+#   release  hosted production. A push here deploys the DigitalOcean backend
+#            (when backend files changed), the Vercel front end and the
+#            desktop Workspace bundle.
+#
+# This fast-forwards release to a commit on main. It never merges: if release
+# has a commit that is not on main (a hotfix made there), it stops, and that
+# commit has to be merged into main first.
+#
+# It pushes with a deploy key (CLOUD_SYNC_SSH_KEY) rather than the workflow
+# token, because a push made with the workflow token starts no other workflow
+# and production would not deploy.
+#
+# Run it from the Actions tab or:  gh workflow run release.yml
+# Optionally pass `ref` to release an older commit on main instead of its tip.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Commit on main to release (default: main HEAD)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-production
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Fast-forward release to main
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Resolve target
+        id: target
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          git fetch --quiet origin main release
+          TARGET="${REF:-origin/main}"
+          TARGET_SHA=$(git rev-parse --verify "${TARGET}^{commit}")
+          PROD_SHA=$(git rev-parse origin/release)
+          if ! git merge-base --is-ancestor "$TARGET_SHA" origin/main; then
+            echo "::error::$TARGET_SHA is not on main. Only commits on main can be released."
+            exit 1
+          fi
+          if [ "$TARGET_SHA" = "$PROD_SHA" ]; then
+            echo "release is already at $TARGET_SHA — nothing to do."
+            echo "noop=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git merge-base --is-ancestor "$PROD_SHA" "$TARGET_SHA"; then
+            echo "::error::release ($PROD_SHA) is not an ancestor of $TARGET_SHA. Either the target is older than production, or release has a commit that is not on main. Nothing was pushed."
+            git log --format='  only on release: %h %s' "$TARGET_SHA..$PROD_SHA" | head -20
+            exit 1
+          fi
+          echo "sha=$TARGET_SHA" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Releasing main → release"
+            echo ""
+            echo "\`$PROD_SHA\` → \`$TARGET_SHA\`"
+            echo ""
+            echo "### Commits shipped"
+            git log --no-merges --format='- %h %s (%an)' "$PROD_SHA..$TARGET_SHA" | head -100
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Push with the deploy key
+        if: steps.target.outputs.noop != 'true'
+        env:
+          SSH_KEY: ${{ secrets.CLOUD_SYNC_SSH_KEY }}
+          SHA: ${{ steps.target.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SSH_KEY" ]; then
+            echo "::error::CLOUD_SYNC_SSH_KEY secret is not set."
+            exit 1
+          fi
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/release_key && chmod 600 ~/.ssh/release_key
+          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/release_key -o IdentitiesOnly=yes"
+          # Plain (non-force) push: a fast-forward, or it fails.
+          git push "git@github.com:${{ github.repository }}.git" "$SHA:refs/heads/release"
+          echo "release is now at $SHA"

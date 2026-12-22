@@ -2,7 +2,7 @@ name: Check Commit Messages
 
 on:
   pull_request:
-    branches: [main, master, develop]
+    branches: [main, release]
 
 jobs:
   no-co-authored-by:
