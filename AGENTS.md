@@ -1,6 +1,8 @@
 # OpenAgents Cloud — notes for coding agents
 
-This is the **private cloud repo** (`openagents-org/openagents-cloud`): the hosted openagents.org product.
+This is the **cloud repo** (`acenta-ai/openagents-cloud`): the hosted openagents.org product. It is public since
+2026-12-23 (so builds run on GitHub's free machines), but it is not the open-source project: issues, contributions
+and core work belong in `openagents-org/openagents`. Nothing secret may be committed here.
 It is the open-source project (`openagents-org/openagents`, branch `develop`) **plus the cloud-only layer**.
 It was split off the public repo's `openagents-release` branch on 2026-12-22; that branch is frozen.
 
@@ -28,7 +30,7 @@ It was split off the public repo's `openagents-release` branch on 2026-12-22; th
 ## Bringing open-source changes in
 
 1. Check what will come in: `git fetch https://github.com/openagents-org/openagents.git develop && git log --no-merges main..FETCH_HEAD`.
-2. Run `gh workflow run sync-upstream.yml -R openagents-org/openagents-cloud` (optional `-f ref=<develop sha>`).
+2. Run `gh workflow run sync-upstream.yml -R acenta-ai/openagents-cloud` (optional `-f ref=<develop sha>`).
    It merges that public `develop` commit into `main` and pushes with the sync deploy key. It does not deploy; release afterwards.
    - If the merge conflicts, nothing is pushed. Open a PR into `main` that merges that commit and resolves the
      conflicts, keeping this repo's side for cloud paths. Never use `merge -s ours`.
@@ -39,7 +41,7 @@ It was split off the public repo's `openagents-release` branch on 2026-12-22; th
 ## Shipping to production
 
 `main` does not deploy. To ship what is on `main`, run
-`gh workflow run release.yml -R openagents-org/openagents-cloud` (optional `-f ref=<sha on main>`). It fast-forwards
+`gh workflow run release.yml -R acenta-ai/openagents-cloud` (optional `-f ref=<sha on main>`). It fast-forwards
 `release` to that commit. Never push to `release` directly, and don't open PRs into it: if `release` ever gets a
 commit that is not on `main`, the release job stops until that commit is merged into `main`.
 Release only on the user's word.
@@ -64,7 +66,9 @@ its own database and runs its migrations by itself; see `workspace/AGENTS.md`.
 
 ## Builds and tests here
 
-- This is a private repo on the Free plan: **build minutes are limited** (2,000 a month; Mac counts ten times).
+- The repo is public, so GitHub's standard build machines are free here. Pull requests from outside need an
+  approval before any job runs; never use `pull_request_target`, and keep secrets in the two environments
+  (usable from `release` only).
 - The core test suites run in the public repo. Here only the Jam tests and the desktop bundle check run.
 - Linux jobs take their runner from the repository variable `LINUX_RUNNER` (our own machine) and fall back to
   GitHub's machines when it is unset. Write new workflows the same way.
@@ -83,8 +87,8 @@ its own database and runs its migrations by itself; see `workspace/AGENTS.md`.
    button reads the newest release there. If step 3 uploaded but could not push the tag, run that workflow by hand
    with the tag.
 
-Windows signing pauses for a manual approval in the SignPath portal. A macOS build costs ten times its minutes on
-this private repo, so don't tag test releases; use a manual run of `desktop-build.yml` (it publishes nothing).
+Windows signing pauses for a manual approval in the SignPath portal. Don't tag test releases; use a manual run of
+`desktop-build.yml` (it publishes nothing).
 
 ## Repo conventions
 
