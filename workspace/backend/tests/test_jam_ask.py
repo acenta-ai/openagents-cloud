@@ -209,3 +209,54 @@ def test_the_page_is_given_unnamed_faces_of_who_asked_or_liked(client, db, cloud
     assert social()["total"] == 3
     client.put(f"/v1/jam/public/social/{token}/like", json={"on": False}, headers=omar)
     assert social()["total"] == 2
+
+
+# ── The ask funnel (services/jam_analytics) ────────────────────────────────
+
+BROWSER = {"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Mobile Safari/605"}
+
+
+def test_the_ask_funnel_is_recorded_from_visit_to_the_limit(client, db, cloud, no_push, monkeypatch):
+    from app.services import analytics, jam_analytics
+    sent = []
+    monkeypatch.setattr(analytics, "analytics_enabled", lambda: True)
+    monkeypatch.setattr(analytics, "capture", lambda distinct_id, event, properties=None, set_props=None, **_:
+                        sent.append((distinct_id, event, dict(properties or {}))) or True)
+    jam_analytics._seen.clear()
+    jam_analytics._marks.clear()
+    named = lambda name: [(who, props) for who, event, props in sent if event == name]   # noqa: E731
+    data, owner, network, token = _published(client, cloud, monkeypatch)
+    sent.clear()
+
+    # The visit says where it came from: the linking site and campaign tags, as the page reports them.
+    came = {**BROWSER, "X-Jam-From": "ref=www.youtube.com;src=sripathi;med=social;camp=<bad>"}
+    assert client.get(f"/v1/guest-links/public/{token}", headers=came).status_code == 200
+    (visitor, view), = named("jam_viewed")
+    assert visitor.startswith("jv_") and view["published"] is True and view["device"] == "phone"
+    assert (view["referrer_host"], view["utm_source"], view["utm_medium"]) == ("www.youtube.com", "sripathi", "social") and "utm_campaign" not in view
+
+    # Each question is a message marked as an on-page ask: which one, how it was asked, what is left.
+    vera = None
+    for nth, (text, how) in enumerate((("First?", "example"), ("Second?", "typed"), ("Third?", "nonsense")), start=1):
+        r = client.post(f"/v1/guest-links/public/{token}/ask", json={"content": text, "how": how},
+                        headers={**BROWSER, **({"X-Jam-Visitor": vera} if vera else {})})
+        assert r.status_code == 200, r.text
+        vera = vera or r.json()["data"]["visitor"]
+        assert _finish(client, cloud.started[-1], output=f"Answer {nth}.").status_code == 200
+    asks = named("jam_message_posted")
+    assert [who for who, _ in asks] == [visitor] * 3                          # the same person as the visit
+    assert [(p["via"], p["ask_nth"], p["ask_how"], p["free_left"], p["role"]) for _, p in asks] == [
+        ("ask", 1, "example", 2, "guest"), ("ask", 2, "typed", 1, "guest"), ("ask", 3, None, 0, "guest")]
+    # The answers: how they ended and how long the visitor waited, with no person on them.
+    answered = named("jam_ask_answered")
+    assert len(answered) == 3 and all(p["status"] == "done" and p["free"] is True and p["seconds"] >= 0 and p["$process_person_profile"] is False for _, p in answered)
+    assert not named("jam_ask_limit_reached")
+
+    # The fourth meets the limit; the page's "Sign up free" button is a signal of its own.
+    assert client.post(f"/v1/guest-links/public/{token}/ask", json={"content": "Fourth?"}, headers={**BROWSER, "X-Jam-Visitor": vera}).status_code == 401
+    (who, limit), = named("jam_ask_limit_reached")
+    assert who == visitor and limit["account"] is False and limit["active"] is False
+    assert client.post("/v1/jam/signal", json={"name": "ask_signup_clicked", "token": token}, headers=BROWSER).status_code == 200
+    assert [who for who, _ in named("jam_ask_signup_clicked")] == [visitor]
+    # Nothing that was asked or answered is in any event.
+    assert not any("First?" in str(props) or "Answer 1." in str(props) for _, _, props in sent)

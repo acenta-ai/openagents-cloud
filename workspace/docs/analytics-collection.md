@@ -91,10 +91,15 @@ tokens, addresses. The invented `seed-*@openagents.org` profiles are skipped.
 | `jam_agent_ready` | the agent can answer for the first time (live agent connected, or cloud copy passed its check) | owner, not active |
 | `jam_owner_opened` | the owner opened the owner page (once per 30 minutes) | owner |
 | `jam_link_copied` | the guest link was copied (reported by the page) | owner or guest |
-| `jam_viewed` | the guest page was opened in a browser (once per 30 minutes) | guest (owner when it is them) |
+| `jam_viewed` | the guest page was opened in a browser (once per 30 minutes). Carries where the visitor came from as the page reports it: `referrer_host` (the linking site's host name) and `utm_source` / `utm_medium` / `utm_campaign` from the address; never a full address | guest (owner when it is them) |
 | `jam_guest_joined` | a guest gave a name or signed in to post | guest |
 | `jam_guest_arrived` | the same moment, for the jam's owner | owner, not active |
 | `jam_message_posted` | a person posted (`role`, `to_agent`, `held`) | owner or guest |
+| `jam_message_posted` with `via=ask` | a visitor asked a published jam's own agent on its page: `ask_nth` (their 1st, 2nd… question on this jam), `ask_how` (`example` tapped or `typed`), `free_left` | guest |
+| `jam_ask_limit_reached` | a visitor whose free questions are used tried to ask again (`account`: they are signed in) | guest |
+| `jam_ask_signup_clicked` | "Sign up free to keep asking" was clicked (reported by the page) | guest |
+| `jam_ask_examples_opened` | the folded example questions were opened again (reported by the page) | guest |
+| `jam_ask_answered` | the agent finished a visitor's question: `status`, `seconds` the visitor waited, `free` | no person |
 | `jam_guest_message_received` | a guest posted, for the jam's owner | owner, not active |
 | `jam_agent_replied` | the jam's agent answered in the conversation | none |
 | `jam_claimed` | the owner signed in and kept the jam | owner |
@@ -126,6 +131,10 @@ tokens, addresses. The invented `seed-*@openagents.org` profiles are skipped.
   → `jam_guest_arrived` → `jam_guest_message_received`.
 - **Guest funnel (per person):** `jam_viewed` (role guest) → `jam_guest_joined`
   → `jam_message_posted`.
+- **Ask funnel (per person, published jams):** `jam_viewed` (`published`, role guest)
+  → `jam_message_posted` (`via=ask`, `ask_nth=1`) → `ask_nth=3` → `jam_ask_limit_reached`
+  → signed in (`$identify`, or a later event with `signed_in`) → `jam_created`.
+  Every event from a browser also has `device` (`phone`, `tablet`, `desktop`).
 - **Health:** `jam_agent_replied` against `jam_message_posted` with
   `to_agent = true`; `jam_created` by `hosting`; `jam_claimed` and
   `jam_published` as a share of `jam_created`.

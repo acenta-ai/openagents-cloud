@@ -1,7 +1,11 @@
 /** Questions a visitor asks a published jam's own agent on its page, answered there for them alone. */
 import { getApiBaseUrl } from './api-base';
+import { jamArrival } from './jam-arrival';
 import { request, type GuestApiOptions } from './guest-thread-api';
 import { jamHeaders, type JamCredentials } from './jam-api';
+
+/** How a question was asked: a tapped example, or typed. For the ask funnel only. */
+export type AskHow = 'example' | 'typed';
 
 export interface AskMessage { id: string; mine: boolean; kind: string; text: string; at: number }
 export interface AskFree { limit: number; left: number }
@@ -27,11 +31,12 @@ function headers(token: string, idToken: string | null, pass: string | null, jso
   return { ...(json ? { 'Content-Type': 'application/json' } : {}), ...(pass ? { 'X-Jam-Visitor': pass } : {}), ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}) };
 }
 
-export async function askJam(token: string, text: string, idToken: string | null, key: string, options: GuestApiOptions & { pass?: string | null } = {}): Promise<{ message: AskMessage; free: AskFree | null; busy: boolean; pass: string | null }> {
+export async function askJam(token: string, text: string, idToken: string | null, key: string, options: GuestApiOptions & { pass?: string | null; how?: AskHow } = {}): Promise<{ message: AskMessage; free: AskFree | null; busy: boolean; pass: string | null }> {
   const pass = options.pass !== undefined ? options.pass : visitorPass(token);
   const data = await request<{ message: Raw; visitor: string | null; free: AskFree | null; busy: boolean }>(
     `${base(options)}/v1/guest-links/public/${encodeURIComponent(token)}/ask`,
-    { method: 'POST', headers: headers(token, idToken, pass, true), body: JSON.stringify({ content: text, idempotency_key: key }) }, options);
+    { method: 'POST', headers: { ...headers(token, idToken, pass, true), ...(jamArrival() ? { 'X-Jam-From': jamArrival() } : {}) },
+      body: JSON.stringify({ content: text, idempotency_key: key, ...(options.how ? { how: options.how } : {}) }) }, options);
   if (data.visitor) keepPass(token, data.visitor);
   return { message: askMessage(data.message), free: data.free, busy: data.busy, pass: data.visitor || pass };
 }

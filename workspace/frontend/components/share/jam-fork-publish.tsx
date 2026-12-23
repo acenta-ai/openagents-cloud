@@ -20,6 +20,7 @@ import { fetchForks, forkJam, keepAskFor, ownerPathOf, pictureForUpload, publish
 import { applySelection, safetyOf, type SafetyReport } from '@/lib/jam-safety';
 import { cn } from '@/lib/utils';
 import { useFormatters, useT } from '@/lib/i18n';
+import { jamSignal } from '@/lib/jam-signal';
 
 const said = (e: unknown, fallback: string) => (e instanceof GuestThreadError && e.status !== null && e.status < 500 && e.message ? e.message : fallback);
 
@@ -141,7 +142,7 @@ export function VisitorAskBox({ token, idToken, onSignUp, agent, authReady = tru
   /** The page is shown on a host without accounts: the web app's page continues, with what was typed. */
   elsewhere?: (ask?: string) => void;
   /** The jam's own agent answers on this page (lib/jam-ask): no copy is made. */
-  onAsk?: (ask: string) => Promise<void>;
+  onAsk?: (ask: string, how?: 'example' | 'typed') => Promise<void>;
   /** A question of theirs is with the agent: the next one waits for the answer. */
   waiting?: boolean;
 }) {
@@ -154,7 +155,7 @@ export function VisitorAskBox({ token, idToken, onSignUp, agent, authReady = tru
   const [resumed, setResumed] = useState(false);
   const forkNow = async (ask: string) => {
     setBusy(true); setError(null);
-    try { if (onAsk) { await onAsk(ask); setText(''); setBusy(false); } else await forkAndGo(token, idToken, ask); } catch (e) {
+    try { if (onAsk) { await onAsk(ask, 'typed'); setText(''); setBusy(false); } else await forkAndGo(token, idToken, ask); } catch (e) {
       setBusy(false);
       // No account, and no copy to be had without one (switched off, or the limits): sign-up first, as before.
       if (!onAsk && !idToken && e instanceof GuestThreadError && (e.status === 401 || e.status === 429)) { setDialogAsk(ask); setOpen(true); return; }
@@ -632,7 +633,7 @@ export function shortName(name: string): string {
  */
 export function PersonAsk({ token, idToken, onSignUp, agent, person, suggestions, layout, free = false, authReady = true, elsewhere, onAsk, folded = false, waiting = false }: {
   token: string; idToken: string | null; onSignUp: () => void; agent: string; person: AskPerson; suggestions: string[];
-  layout: 'card' | 'bar' | 'side'; free?: boolean; authReady?: boolean; elsewhere?: (ask?: string) => void; onAsk?: (ask: string) => Promise<void>;
+  layout: 'card' | 'bar' | 'side'; free?: boolean; authReady?: boolean; elsewhere?: (ask?: string) => void; onAsk?: (ask: string, how?: 'example' | 'typed') => Promise<void>;
   /** They have asked: the example questions fold away behind one line. */
   folded?: boolean;
   /** A question of theirs is with the agent. */
@@ -647,13 +648,13 @@ export function PersonAsk({ token, idToken, onSignUp, agent, person, suggestions
   const [badPicture, setBadPicture] = useState(false);
   const [examples, setExamples] = useState(false);
   const name = shortName(person.name);
-  const ask = async (value: string) => {
+  const ask = async (value: string, how: 'example' | 'typed' = 'typed') => {
     const said_ = value.trim();
     if (busy || waiting || !said_) return;
     if (elsewhere) { elsewhere(said_); return; }
     if (!onAsk && !idToken && !free) { setDialogAsk(said_); setOpen(true); return; }
     setBusy(true); setError(null);
-    try { if (onAsk) { await onAsk(said_); setText(''); setExamples(false); setBusy(false); } else await forkAndGo(token, idToken, said_); } catch (e) {
+    try { if (onAsk) { await onAsk(said_, how); setText(''); setExamples(false); setBusy(false); } else await forkAndGo(token, idToken, said_); } catch (e) {
       setBusy(false);
       if (!onAsk && !idToken && e instanceof GuestThreadError && (e.status === 401 || e.status === 429)) { setDialogAsk(said_); setOpen(true); return; }
       setError(said(e, t('jamFork.failed')));
@@ -678,7 +679,7 @@ export function PersonAsk({ token, idToken, onSignUp, agent, person, suggestions
   const chips = (wrap: boolean) => suggestions.length > 0 && (
     <div className={cn('flex gap-1.5', wrap ? 'flex-wrap' : 'overflow-x-auto [scrollbar-width:none]')} data-jam-person-suggestions={layout}>
       {suggestions.map((question) => (
-        <button key={question} type="button" disabled={busy || waiting} onClick={() => { void ask(question); }} data-jam-person-suggestion=""
+        <button key={question} type="button" disabled={busy || waiting} onClick={() => { void ask(question, 'example'); }} data-jam-person-suggestion=""
           className={cn('rounded-full border border-violet-600/35 bg-violet-600/[0.06] px-3 py-1.5 text-left text-[13px] text-violet-900 outline-none hover:bg-violet-600/15 focus-visible:ring-2 focus-visible:ring-violet-600/40 disabled:opacity-60 dark:text-violet-100', !wrap && 'shrink-0 whitespace-nowrap')}>
           {question}
         </button>
@@ -688,7 +689,7 @@ export function PersonAsk({ token, idToken, onSignUp, agent, person, suggestions
   const dialog = <ForkDialog token={token} idToken={idToken} onSignUp={onSignUp} open={open} onOpenChange={setOpen} agent={agent} asking ask={dialogAsk} />;
   // Once they have asked, the examples make room for the answers: one line opens them again.
   const fold = folded && suggestions.length > 0 && (
-    <button type="button" aria-expanded={examples} onClick={() => setExamples((now) => !now)} data-jam-person-examples={examples ? 'open' : 'folded'}
+    <button type="button" aria-expanded={examples} onClick={() => { if (!examples) jamSignal('ask_examples_opened'); setExamples((now) => !now); }} data-jam-person-examples={examples ? 'open' : 'folded'}
       className="flex items-center gap-1 rounded text-[13px] font-medium text-violet-800 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-violet-600/40 dark:text-violet-200">
       {t('jamFork.personExamples')}<ChevronDown className={cn('size-3.5 transition-transform', examples && 'rotate-180')} aria-hidden="true" />
     </button>
