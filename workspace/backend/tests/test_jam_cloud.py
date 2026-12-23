@@ -2705,3 +2705,67 @@ def test_the_jam_host_has_the_beta_chat_app_addresses(client, cloud, no_push, mo
     assert other.status_code == 302 and other.headers["location"] != link
     assert client.get("/new-beta", headers=h).status_code == 400 and client.get("/new", headers=h).status_code == 400
     assert link in client.get(address.replace("/new-beta", "/new"), headers={**h, "user-agent": "ChatGPT-User/1.0"}).text
+
+
+def _sent_picture(width, height, kind="PNG", noisy=False):
+    import os as _os
+    from PIL import Image
+    image = Image.frombytes("RGB", (width, height), _os.urandom(width * height * 3)) if noisy else Image.new("RGB", (width, height), (40, 90, 200))
+    out = io.BytesIO()
+    image.save(out, kind)
+    return out.getvalue()
+
+
+def test_pictures_and_files_sent_with_a_request_reach_the_copy(client, db, cloud, no_push):
+    """What is attached to the message travels with the request as links for that run; large pictures are made smaller first."""
+    from PIL import Image
+    from app.services.jam_cloud import inputs
+    bearer = _account("Alex", "alex@acme.test")
+    data, owner, network = _ready(client, cloud, headers={"Authorization": f"Bearer {bearer}"})
+    h, channel = {**owner, "Authorization": f"Bearer {bearer}"}, data["jam"]["channel"]["name"]
+
+    def upload(name, blob, kind):
+        response = client.post("/v1/files", files={"file": (name, blob, kind)}, data={"network": network, "source": "human:alex@acme.test"}, headers=h)
+        assert response.status_code == 200, response.text
+        return response.json()["data"]["id"], name
+
+    def ask(content, ids=()):
+        payload = {"content": content, "sender_type": "human", **({"attachments": [{"fileId": i, "filename": n} for i, n in ids]} if ids else {})}
+        response = client.post("/v1/events", headers=h, json={"type": "workspace.message.posted", "source": "human:alex@acme.test", "network": network,
+                                                             "target": f"channel/{channel}", "payload": payload})
+        assert response.status_code == 200, response.text
+        return cloud.started[-1]
+    small, large = _sent_picture(300, 200), _sent_picture(3000, 2000, "JPEG", noisy=True)
+    assert len(large) > inputs.PICTURE_BYTES
+    run = ask("@site-helper what does the chart say?", [upload("chart.png", small, "image/png"), upload("photo.jpeg", large, "image/jpeg"),
+                                                         upload("numbers.csv", b"a,b\n1,2\n", "text/csv")])
+    files = run["prompt"]["files"]
+    assert [(f["name"], f["image"], f["content_type"]) for f in files] == [
+        ("chart.png", True, "image/png"), ("photo.jpg", True, "image/jpeg"), ("numbers.csv", False, "text/csv")]
+    stored = [cloud.bucket.objects[f["url"].split("bucket.test/")[1].split("?")[0]] for f in files]
+    assert stored[0] == small, "a small picture is sent as it is"
+    assert len(stored[1]) <= inputs.PICTURE_BYTES and max(Image.open(io.BytesIO(stored[1])).size) <= inputs.PICTURE_SIDE
+    assert stored[2] == b"a,b\n1,2\n" and files[1]["bytes"] == len(stored[1])
+    sent = [key for key in cloud.bucket.objects if key.startswith("inputs/")]
+    assert len(sent) == 3 and all(key.startswith(f"inputs/{db.query(JamCopy).one().id}/{run['run_id']}/") for key in sent)
+    # When the run ends they leave the bucket.
+    assert _finish(client, run).status_code == 200
+    assert not [key for key in cloud.bucket.objects if key.startswith("inputs/")]
+    # A message without attachments carries no files.
+    assert "files" not in ask("@site-helper thanks")["prompt"]
+
+
+def test_a_picture_is_fitted_for_the_model():
+    from PIL import Image
+    from app.services.jam_cloud import inputs
+    small = _sent_picture(200, 100)
+    assert inputs.fit_picture(small, "image/png") == (small, "image/png", False)
+    fitted, kind, changed = inputs.fit_picture(_sent_picture(4000, 3000, "JPEG", noisy=True), "image/jpeg")
+    assert kind == "image/jpeg" and changed and len(fitted) <= inputs.PICTURE_BYTES
+    # Transparency becomes white, not black; a GIF's first frame is what is sent.
+    clear = Image.new("RGBA", (2000, 2000), (0, 0, 0, 0))
+    out = io.BytesIO()
+    clear.save(out, "PNG")
+    fitted, kind, changed = inputs.fit_picture(out.getvalue(), "image/png")
+    assert changed and Image.open(io.BytesIO(fitted)).getpixel((5, 5)) == (255, 255, 255)
+    assert inputs.fit_picture(b"not a picture", "image/png") is None

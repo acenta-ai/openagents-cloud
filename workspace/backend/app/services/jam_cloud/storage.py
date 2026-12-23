@@ -80,4 +80,4 @@ def workspace_key(copy_id: str, run_id: str) -> str:
 
 
 def copy_prefixes(copy_id: str) -> list[str]:
-    return [f"packs/{copy_id}/", f"workspaces/{copy_id}/"]
+    return [f"packs/{copy_id}/", f"workspaces/{copy_id}/", f"inputs/{copy_id}/"]

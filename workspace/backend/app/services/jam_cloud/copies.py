@@ -19,7 +19,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.config import config
 from app.models import Channel, CloudAgentConfig, EventRecord, FileRecord, ThreadGuest, User, Workspace, WorkspaceMember
-from app.services.jam_cloud import guard, packs, provider, storage
+from app.services.jam_cloud import guard, inputs, packs, provider, storage
 from app.services.jam_cloud.models import JamCopy, JamCopyRun, JamPack, JamWorkspaceVersion, ensure_tables
 
 logger = logging.getLogger(__name__)
@@ -979,6 +979,14 @@ def _start(db, copy: JamCopy, run: JamCopyRun) -> bool:
                    "thread": thread_context(db, copy, run.trigger_event_id) if run.kind == "request" else []},
         "callback": {"url": f"{config.PUBLIC_API_BASE.rstrip('/')}/v1/jam/copy-runs/{run.id}/events", "token": token},
     }
+    if run.kind == "request":
+        # Pictures and other files attached to the message: fetched by the runner through links for this run only.
+        files, left_out = inputs.for_run(db, copy, run, link_seconds)
+        if files:
+            payload["prompt"]["files"] = files
+            run.job = job = {**job, "files": len(files)}   # remembered so they leave the bucket when the run ends
+        if left_out:
+            payload["prompt"]["text"] += f"\n\n(Also attached but not sent to you, because of their number or size: {', '.join(left_out)}. Say so if they matter.)"
     if room:
         from app.services import jam_ask
         payload["prompt"]["text"] = f"{payload['prompt']['text']}\n\n{jam_ask.READ_ONLY_RULE}"
@@ -1031,7 +1039,7 @@ def _start(db, copy: JamCopy, run: JamCopyRun) -> bool:
         return False
     # Accepted. It counts as running once the provider reports the runner started on it ("started").
     run.state = "running" if answer.get("state") == "running" else "queued"
-    run.job = {k: v for k, v in job.items() if k in ("sender", "quiet")}   # the message itself is in the thread; links are never stored
+    run.job = {k: v for k, v in job.items() if k in ("sender", "quiet", "files")}   # the message itself is in the thread; links are never stored
     db.commit()
     return True
 
@@ -1055,7 +1063,10 @@ def _refusal_text(copy, run, refused, payer: Optional[dict] = None) -> str:
 
 
 def _end(db, run: JamCopyRun, state: str, error: Optional[str] = None) -> None:
+    had_files = bool((run.job or {}).get("files"))
     run.state, run.error, run.finished_at, run.job = state, (error or None) and str(error)[:500], _now(), None
+    if had_files:
+        inputs.forget(run.copy_id, run.id)
 
 
 # ── What the provider reports ──────────────────────────────────────────────
