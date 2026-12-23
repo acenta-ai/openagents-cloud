@@ -27,6 +27,7 @@ Every function here swallows its own errors: measuring must not break a request.
 
 import hashlib
 import hmac
+import re
 import logging
 import threading
 import time
@@ -47,6 +48,8 @@ _client: ContextVar[Optional[str]] = ContextVar("jam_analytics_client", default=
 _reader: ContextVar[Optional[str]] = ContextVar("jam_analytics_reader", default=None)
 _place: ContextVar[Optional[str]] = ContextVar("jam_analytics_place", default=None)     # the network, hashed
 _ours: ContextVar[bool] = ContextVar("jam_analytics_ours", default=False)             # a listed test machine
+_device: ContextVar[Optional[str]] = ContextVar("jam_analytics_device", default=None)   # phone | tablet | desktop
+_arrival: ContextVar[Optional[dict]] = ContextVar("jam_analytics_arrival", default=None)  # where the page says its visitor came from
 
 
 # ── Who is asking ──────────────────────────────────────────────────────────
@@ -93,6 +96,38 @@ def reader_kind(agent: str) -> str:
     return "other"
 
 
+def device_kind(agent: str) -> Optional[str]:
+    """phone, tablet or desktop, from a browser's user agent; None for anything that is not a browser."""
+    low = (agent or "").lower()
+    if client_kind(agent) != "browser":
+        return None
+    if "ipad" in low or "tablet" in low or ("android" in low and "mobile" not in low):
+        return "tablet"
+    return "phone" if any(mark in low for mark in ("mobi", "iphone", "android")) else "desktop"
+
+
+_HOST = re.compile(r"^[a-z0-9.-]{1,100}$")
+_TAG = re.compile(r"^[\w.\- ]{1,60}$")
+_ARRIVAL_KEYS = {"ref": "referrer_host", "src": "utm_source", "med": "utm_medium", "camp": "utm_campaign"}
+
+
+def arrival_from(header: Optional[str]) -> Optional[dict]:
+    """Where a Jam page says its visitor came from (`X-Jam-From: ref=<host>;src=<utm_source>;med=…;camp=…`):
+    the site that linked here and the campaign tags of the address, never a full address or a path.
+    Anything that doesn't look like a host name or a short tag is dropped."""
+    out = {}
+    for part in (header or "")[:400].split(";"):
+        name, _, value = part.partition("=")
+        key, value = _ARRIVAL_KEYS.get(name.strip()), value.strip().lower()
+        if key and value and (_HOST if key == "referrer_host" else _TAG).match(value):
+            out[key] = value
+    return out or None
+
+
+def arrival() -> dict:
+    return dict(_arrival.get() or {})
+
+
 async def remember(request: Request) -> None:
     """Router dependency: note who is asking, for the events this request leads to.
 
@@ -110,6 +145,8 @@ async def remember(request: Request) -> None:
         _ours.set(bool(address) and address in {a.strip() for a in (config.JAM_ANALYTICS_EXCLUDE_ADDRESSES or "").split(",") if a.strip()})
         _client.set(client_kind(agent))
         _reader.set(reader_kind(agent))
+        _device.set(device_kind(agent))
+        _arrival.set(arrival_from(request.headers.get("x-jam-from")))
     except Exception:  # noqa: BLE001
         logger.debug("jam analytics: visitor skipped", exc_info=True)
 
@@ -218,6 +255,8 @@ def emit(distinct_id: Optional[str], event: str, props: Optional[Dict[str, Any]]
         return False
     body: Dict[str, Any] = {"product": PRODUCT, "role": role, "active": bool(active and person),
                             "signed_in": "@" in distinct_id, "client": _client.get()}
+    if _device.get():
+        body["device"] = _device.get()
     props = dict(props or {})
     # What a jam's agent does has no person: it is ours when the jam is.
     ours_jam = props.pop("team_jam", False)
@@ -368,7 +407,8 @@ def viewed(db, workspace, authorization: Optional[str], *, joined: bool = False)
         return
     who = actor(db, authorization)
     role = "owner" if who == owner_actor(workspace) else "guest"
-    emit(who, "jam_viewed", jam_props(workspace, joined=joined), role=role)
+    # Where they came from, as the page reports it on its first load: the linking site and campaign tags.
+    emit(who, "jam_viewed", jam_props(workspace, joined=joined, **arrival()), role=role)
 
 
 @_safe
@@ -392,6 +432,38 @@ def message_posted(db, workspace, authorization: Optional[str], *, role: str, to
     owner = owner_actor(workspace)
     if role == "guest" and owner and owner != who:
         emit(owner, "jam_guest_message_received", jam_props(workspace, to_agent=to_agent), role="owner", active=False)
+
+
+@_safe
+def visitor_asked(db, workspace, authorization: Optional[str], *, nth: int, how: Optional[str], free_left: Optional[int]) -> None:
+    """A visitor asked a published jam's own agent on its page (services/jam_ask). Counted as a message
+    like any other (`jam_message_posted`), marked `via=ask` with which question of theirs it is,
+    whether they tapped an example or typed it, and the free questions they have left."""
+    if not is_jam(workspace):
+        return
+    who = actor(db, authorization)
+    props = jam_props(workspace, to_agent=True, held=False, via="ask", ask_nth=int(nth), ask_how=how if how in ("example", "typed") else None,
+                      free_left=free_left, **arrival())
+    emit(who, "jam_message_posted", props, role="guest")
+    owner = owner_actor(workspace)
+    if owner and owner != who:
+        emit(owner, "jam_guest_message_received", jam_props(workspace, to_agent=True, via="ask"), role="owner", active=False)
+
+
+@_safe
+def ask_limit_reached(db, workspace, authorization: Optional[str], *, signed_in: bool) -> None:
+    """A visitor's free questions are used and they tried to ask again: the page now shows the way on
+    (sign up; for an account, credits)."""
+    if is_jam(workspace):
+        emit(actor(db, authorization), "jam_ask_limit_reached", jam_props(workspace, account=bool(signed_in)), role="guest", active=False)
+
+
+@_safe
+def ask_answered(workspace, *, status: str, seconds: Optional[float], free: bool) -> None:
+    """The jam's agent finished a visitor's question: how it ended and how long the visitor waited."""
+    if is_jam(workspace):
+        emit("ja_" + workspace.slug, "jam_ask_answered", jam_props(workspace, status=status, seconds=round(seconds, 1) if seconds is not None else None, free=bool(free)),
+             role="agent", person=False)
 
 
 @_safe
@@ -463,7 +535,9 @@ def owner_did(db, workspace, authorization: Optional[str], action: str, **props)
          role="owner")
 
 
-PAGE_SIGNALS = {"guest_link_copied": "jam_link_copied"}
+# ask_signup_clicked: on a published jam, "Sign up free to keep asking" after the free questions.
+# ask_examples_opened: the folded example questions were opened again.
+PAGE_SIGNALS = {"guest_link_copied": "jam_link_copied", "ask_signup_clicked": "jam_ask_signup_clicked", "ask_examples_opened": "jam_ask_examples_opened"}
 
 
 @_safe

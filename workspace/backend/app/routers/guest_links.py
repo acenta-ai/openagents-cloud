@@ -581,6 +581,7 @@ def guest_post(token: str, body: GuestMessage, background_tasks: BackgroundTasks
 class VisitorQuestion(BaseModel):
     content: str
     idempotency_key: Optional[str] = None
+    how: Optional[str] = None   # example (a tapped example question) | typed: for the ask funnel only
 
 
 @router.post("/guest-links/public/{token}/ask")
@@ -589,7 +590,7 @@ def visitor_ask(token: str, body: VisitorQuestion, db: Session = Depends(get_db,
     """A visitor to a published jam asks its agent; the answer comes back to them alone (services/jam_ask)."""
     from app.services import jam_ask
     try:
-        return _ok(jam_ask.ask(db, token, body.content, x_jam_visitor, authorization, body.idempotency_key))
+        return _ok(jam_ask.ask(db, token, body.content, x_jam_visitor, authorization, body.idempotency_key, body.how))
     except svc.LinkError as e:
         db.rollback()
         return _fail(e)

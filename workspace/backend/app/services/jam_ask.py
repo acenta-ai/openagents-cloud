@@ -180,7 +180,8 @@ READ_ONLY_RULE = ("[This question comes from a visitor to the published page and
                   "on the page and what you were given. Do not create, change or delete files: nothing written in this request is kept.]")
 
 
-def ask(db, token: str, content: str, visitor_pass: Optional[str], authorization: Optional[str], client_key: Optional[str] = None) -> dict:
+def ask(db, token: str, content: str, visitor_pass: Optional[str], authorization: Optional[str], client_key: Optional[str] = None,
+        how: Optional[str] = None) -> dict:
     """Take a visitor's question and hand it to the jam's copy. Returns the stored question, the
     visitor's pass (new for someone new) and what they have left."""
     from app.services.jam_cloud import copies
@@ -226,16 +227,18 @@ def ask(db, token: str, content: str, visitor_pass: Optional[str], authorization
         payer = copies.payer_for_question(db, copy, event)
     except copies.CopyError as e:
         db.rollback()
+        from app.services import jam_analytics
+        jam_analytics.ask_limit_reached(db, workspace, authorization, signed_in=bool(visitor["email"]))
         raise svc.LinkError(e.status, e.message, data={"freeSpent": True, "signedIn": bool(visitor["email"])})
     db.add(record)
     db.commit()
     copies.start_question(db, workspace, copy, event, payer, text)
+    free = _free(db, copy, visitor)
     from app.services import jam_analytics
-    try:
-        jam_analytics.message_posted(db, workspace, authorization, role="guest", to_agent=True)
-    except Exception:
-        logger.exception("jam ask: analytics")
-    return {"message": _serialize(record, channel.name), "visitor": issued, "free": _free(db, copy, visitor), "busy": True}
+    nth = db.execute(select(func.count()).select_from(EventRecord).where(
+        EventRecord.network_id == str(workspace.id), EventRecord.type == TYPE, EventRecord.target == target, EventRecord.source.like("human:%"))).scalar() or 1
+    jam_analytics.visitor_asked(db, workspace, authorization, nth=nth, how=how, free_left=free["left"] if free else None)
+    return {"message": _serialize(record, channel.name), "visitor": issued, "free": free, "busy": True}
 
 
 def messages(db, token: str, visitor_pass: Optional[str], authorization: Optional[str], after: Optional[str] = None, limit: int = 200) -> dict:

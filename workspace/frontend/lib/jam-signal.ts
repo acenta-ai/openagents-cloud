@@ -5,7 +5,7 @@ import { getApiBaseUrl } from '@/lib/api-base';
  * shared: a name from a fixed list, no content. Jam pages load no analytics script (their
  * addresses carry credentials), so the server counts these itself.
  */
-export type JamSignal = 'guest_link_copied';
+export type JamSignal = 'guest_link_copied' | 'ask_signup_clicked' | 'ask_examples_opened';
 
 type Context = { network: string; headers: Record<string, string> } | { token: string; headers: Record<string, string> };
 

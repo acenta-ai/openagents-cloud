@@ -7,7 +7,8 @@ import { MarkdownContent } from '@/components/chat/markdown-content';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { GuestThreadError } from '@/lib/guest-thread-api';
-import { askJam, askView, fetchAsks, visitorPass, type AskFree, type AskMessage } from '@/lib/jam-ask';
+import { askJam, askView, fetchAsks, visitorPass, type AskFree, type AskHow, type AskMessage } from '@/lib/jam-ask';
+import { jamSignal } from '@/lib/jam-signal';
 import { useT } from '@/lib/i18n';
 
 const POLL_MS = 1500;
@@ -21,7 +22,7 @@ export interface PrivateAsk {
   spent: boolean;
   /** This visitor has asked here (now or on an earlier visit). */
   asked: boolean;
-  ask: (text: string) => Promise<void>;
+  ask: (text: string, how?: AskHow) => Promise<void>;
 }
 
 /** `on`: the jam takes questions on its page (`publicAsk`). Off, nothing is loaded. */
@@ -54,10 +55,10 @@ export function usePrivateAsk(token: string, idToken: string | null, on: boolean
     timer = setTimeout(() => { void tick(); }, POLL_MS);
     return () => { live = false; if (timer) clearTimeout(timer); };
   }, [busy, load]);
-  const ask = useCallback(async (text: string) => {
+  const ask = useCallback(async (text: string, how?: AskHow) => {
     const key = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
     try {
-      const taken = await askJam(token, text, idTokenRef.current, key);
+      const taken = await askJam(token, text, idTokenRef.current, key, { how });
       setMessages((now) => (now.some((m) => m.id === taken.message.id) ? now : [...now, taken.message]));
       setFree(taken.free); setBusy(true);
     } catch (e) {
@@ -94,7 +95,7 @@ export function PrivateAnswers({ state, signedIn, name, onSignUp }: { state: Pri
       {!signedIn && !state.busy && shown.length > 0 && (out ? (
         <div className="flex flex-wrap items-center gap-2.5 rounded-lg border border-violet-600/30 bg-violet-600/[0.06] px-3.5 py-2.5" data-jam-private-left="0">
           <p className="min-w-0 flex-1 text-[13.5px]">{t('jamFork.privateUsed')}</p>
-          <Button size="sm" onClick={onSignUp} className="bg-violet-700 text-white hover:bg-violet-800 dark:bg-violet-400 dark:text-violet-950">{t('jamFork.privateSignUp')}</Button>
+          <Button size="sm" onClick={() => { jamSignal('ask_signup_clicked'); onSignUp(); }} className="bg-violet-700 text-white hover:bg-violet-800 dark:bg-violet-400 dark:text-violet-950">{t('jamFork.privateSignUp')}</Button>
         </div>
       ) : typeof left === 'number' && <p className="text-[12.5px] text-muted-foreground" data-jam-private-left={left}>{t('jamFork.privateLeft', { count: left })}</p>)}
       <div ref={end} />

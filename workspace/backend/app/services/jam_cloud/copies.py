@@ -839,6 +839,16 @@ async def handle_message(db, workspace_id: str, event: dict, cloud_config) -> No
     _advance(db, copy)
 
 
+def _waited(run) -> Optional[float]:
+    """Seconds from a request being taken to now: what the person who asked waited for the answer."""
+    made = run.created_at
+    if made is None:
+        return None
+    if made.tzinfo is None:
+        made = made.replace(tzinfo=timezone.utc)
+    return max(0.0, (_now() - made).total_seconds())
+
+
 def payer_for_question(db, copy, event: dict) -> dict:
     """Who pays for a visitor's question on a published jam (services/jam_ask), or a CopyError saying why nobody does."""
     if not enabled() or copy.status != "ready":
@@ -1175,6 +1185,8 @@ async def on_event(db, run: JamCopyRun, body: dict) -> dict:
             jam_ask.say(db, copy, room, text, metadata={
                 "jam_run": {"id": locked.id, "status": status, "seconds": result.get("seconds"),
                             **(_free_view(db, locked) if (locked.payer_email or "").startswith(FREE) else {})}})
+            from app.services import jam_analytics
+            jam_analytics.ask_answered(workspace, status=status, seconds=_waited(locked), free=(locked.payer_email or "").startswith(FREE))
         elif live and not (status == "done" and output):
             # A scheduled post that failed says nothing in public: its owner sees it on the schedule.
             logger.info("jam copy %s: scheduled post ended %s", copy.id, status)
