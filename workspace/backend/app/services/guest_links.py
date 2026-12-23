@@ -2103,12 +2103,20 @@ def lead_off(workspace: Workspace) -> bool:
 def set_pinned(db: Session, workspace: Workspace, channel: Channel, kind: Optional[str], ref_id: Optional[str]) -> Optional[dict]:
     """Open an artifact for everyone who opens the link (or close it: kind None).
 
-    With nothing pinned the pages open the jam's main artifact by themselves. kind "none" is the
-    owner's "don't show to guests": nothing pinned and nothing opened; pinning again undoes it.
+    The pinned artifact is the jam's cover: what a visitor sees first. With nothing pinned the
+    pages open the jam's notes, or without notes its main artifact. kind "none" is the owner's
+    "don't show to guests": nothing pinned and nothing opened; pinning again, or kind "auto", undoes it.
     """
     if kind == "none":
         channel.pinned_artifact = None
         _set_share_flag(db, workspace, no_lead=True)
+        db.commit()
+        return None
+    if kind == "auto":
+        # The owner took the cover off: back to what the jam opens on by itself (its notes, or its main artifact).
+        channel.pinned_artifact = None
+        if lead_off(workspace):
+            _set_share_flag(db, workspace, no_lead=False)
         db.commit()
         return None
     if not kind:

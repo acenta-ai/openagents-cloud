@@ -17,7 +17,7 @@ const LABEL = 'flex shrink-0 items-center gap-[7px] whitespace-nowrap text-[12.5
 const HINT = 'text-xs font-normal text-muted-foreground';
 const CHIP = 'inline-flex max-w-64 shrink-0 items-center border bg-card outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-violet-600/60';
 
-export function JamWorkRows({ topics, artifacts, activeTopic, activeArtifact, onTopic, onArtifact, labels, trailing, lead, thumb, className }: {
+export function JamWorkRows({ topics, artifacts, activeTopic, activeArtifact, onTopic, onArtifact, labels, trailing, lead, thumb, tagged, className }: {
   topics: WorkTopic[];
   artifacts: WorkArtifact[];
   activeTopic?: string | null;
@@ -31,6 +31,8 @@ export function JamWorkRows({ topics, artifacts, activeTopic, activeArtifact, on
   trailing?: ReactNode;
   /** A small preview of the artifact. With it the artifacts are tiles (the preview over the name) instead of chips. */
   thumb?: (artifact: WorkArtifact) => ReactNode;
+  /** One artifact's tile carries a small tag (the owner's page: the one visitors see first). */
+  tagged?: { id: string; label: string; title?: string } | null;
   className?: string;
 }) {
   return (
@@ -68,9 +70,10 @@ export function JamWorkRows({ topics, artifacts, activeTopic, activeArtifact, on
                 const chip = thumb
                   ? cn(CHIP, 'w-[124px] flex-col items-stretch gap-1 rounded-[5px] p-1 text-left font-mono text-[11px]', on ? 'border-foreground text-foreground shadow-[inset_0_-2px_0_var(--foreground)]' : 'text-muted-foreground hover:border-foreground hover:text-foreground')
                   : cn(CHIP, 'gap-1.5 rounded-[4px] py-1 pr-2.5 pl-[7px] font-mono text-xs', on ? 'border-foreground text-foreground shadow-[inset_0_-2px_0_var(--foreground)]' : 'text-muted-foreground hover:border-foreground');
+                const tag = tagged?.id === artifact.id ? <JamFirstTag label={tagged.label} title={tagged.title} floating={!!thumb} /> : null;
                 const inner = thumb
-                  ? <><span className="block h-[50px] w-full overflow-hidden rounded-[3px] border bg-muted" data-jam-artifact-thumb="">{thumb(artifact)}</span><span className="truncate px-0.5 leading-[1.35]">{artifact.name}</span></>
-                  : <><Icon className="size-[13px] shrink-0" aria-hidden="true" /><span className="truncate">{artifact.name}</span></>;
+                  ? <><span className="relative block h-[50px] w-full overflow-hidden rounded-[3px] border bg-muted" data-jam-artifact-thumb="">{thumb(artifact)}{tag}</span><span className="truncate px-0.5 leading-[1.35]">{artifact.name}</span></>
+                  : <><Icon className="size-[13px] shrink-0" aria-hidden="true" /><span className="truncate">{artifact.name}</span>{tag}</>;
                 return (
                   <li key={`${artifact.kind}:${artifact.id}`} className="flex shrink-0">
                     {artifact.kind === 'routine'
@@ -88,6 +91,16 @@ export function JamWorkRows({ topics, artifacts, activeTopic, activeArtifact, on
 }
 
 /** The muted desk the open topic or file lies on. */
+/** The small tag on the tile visitors see first (owner's page). */
+export function JamFirstTag({ label, title, floating = false }: { label: string; title?: string; floating?: boolean }) {
+  return (
+    <span title={title} data-jam-first-tag=""
+      className={cn('shrink-0 rounded-[3px] bg-violet-700 px-1 py-px font-sans text-[9.5px] font-semibold leading-[1.3] text-white dark:bg-violet-400 dark:text-violet-950', floating && 'absolute top-1 right-1 shadow-sm')}>
+      {label}
+    </span>
+  );
+}
+
 export function JamDesk({ children, className }: { children: ReactNode; className?: string }) {
   return <div className={cn('min-h-0 flex-1 overflow-y-auto bg-[var(--jam-desk,var(--muted))] p-3 sm:px-[22px] sm:pt-[22px] sm:pb-9', className)} data-jam-desk="">{children}</div>;
 }

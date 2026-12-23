@@ -683,13 +683,13 @@ it('on a phone lists the jam’s main artifact in the Artifacts row instead of o
   expect([...host.querySelectorAll('[data-jam-artifact-chip]')].some((el) => el.textContent?.includes('game.html'))).toBe(true);
 });
 
-it('on a phone offers the owner’s artifact in a banner instead of opening it', async () => {
+it('on a phone opens what the owner chose to show first, and offers it again once closed', async () => {
   sessionStorage.clear();
   vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
   serve(pinServer());
   await open();
-  expect(host.querySelector('[data-share-artifact-panel]')).toBeNull();
-  expect(host.querySelector('[data-pin-banner]')?.textContent).toContain('guestThread.ownerShowing:{"owner":"Alex","name":"notes.md"}');
+  expect(document.querySelector('[data-share-viewer]')).not.toBeNull();
+  expect(host.querySelector('[data-pin-banner]')).toBeNull();
 });
 
 it('on a phone lists the artifacts in a row over the conversation and opens one in a sheet', async () => {

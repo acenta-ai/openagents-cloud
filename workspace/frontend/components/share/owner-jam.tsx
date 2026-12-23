@@ -83,7 +83,7 @@ function OwnerJamView({ slug, token, navigate }: { slug: string; token: string; 
   const [savedHere, setSavedHere] = useState(false);
   const [phoneWarned, dismissPhoneWarning] = useDismissed(`oa-owner-warned:${slug}`);
   const [saveNudged, dismissSaveNudge] = useDismissed(`oa-owner-save-nudge:${slug}`);
-  /** The artifact the owner has open, ahead of the server (guests see it open). */
+  /** The artifact the owner chose to show first, ahead of the server. */
   const [pinOverride, setPinOverride] = useState<PinnedArtifact | null | undefined>(undefined);
   const [leadOffOverride, setLeadOffOverride] = useState<boolean | undefined>(undefined);
   const pinTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -139,11 +139,11 @@ function OwnerJamView({ slug, token, navigate }: { slug: string; token: string; 
     return () => { active = false; };
   }, [jam.status, threadName, linkOpen, linksClient]);
 
-  // What the owner opens is what guests see open; settle quick open/close flips first.
-  const changePin = useCallback((ref: PinnedArtifact | null | 'none') => {
-    setPinOverride(ref === 'none' ? null : ref);
-    // "Don't show to guests" also stops the jam's main artifact opening by itself; showing one again undoes that.
-    if (ref === 'none') setLeadOffOverride(true); else if (ref) setLeadOffOverride(false);
+  // What the owner chose to show visitors first; settle quick flips of the switch first.
+  const changePin = useCallback((ref: PinnedArtifact | 'auto' | 'none') => {
+    setPinOverride(ref === 'none' || ref === 'auto' ? null : ref);
+    // "Don't show this first" on a jam's main artifact also stops it opening by itself; any other choice undoes that.
+    setLeadOffOverride(ref === 'none');
     if (pinTimer.current) clearTimeout(pinTimer.current);
     pinTimer.current = setTimeout(() => { void pinJamArtifact(jam.creds, ref).catch(() => {}); }, 500);
   }, [jam.creds]);
