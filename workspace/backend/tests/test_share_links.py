@@ -1176,6 +1176,11 @@ def test_the_artifact_the_owner_has_open_opens_for_guests(client, db, no_push):
     assert client.get(f"/v1/guest-links/jam?network={data['slug']}", headers=h).json()["data"]["leadOff"] is True
     assert client.put(url, json={"kind": "file", "id": fid}, headers=h).status_code == 200
     assert client.get(f"/v1/guest-links/public/{token}").json()["data"]["leadOff"] is False
+    # The owner takes the cover off again: nothing chosen, and the jam opens as it does by itself.
+    client.put(url, json={"kind": "none"}, headers=h)
+    assert client.put(url, json={"kind": "auto"}, headers=h).status_code == 200
+    shown = client.get(f"/v1/guest-links/public/{token}").json()["data"]
+    assert shown["pinnedArtifact"] is None and shown["leadOff"] is False
 
 
 # --- invite-only jams (like Google Docs "restricted") -------------------------

@@ -429,9 +429,9 @@ export function saveJamDetails(creds: JamCredentials, changes: { title?: string;
 
 /** Open an artifact for guests (or close it: null). */
 /** `'none'`: the owner's "don't show to guests" (nothing pinned, and nothing opens by itself). */
-export async function pinJamArtifact(creds: JamCredentials, ref: PinnedArtifact | null | 'none', options: GuestApiOptions = {}): Promise<PinnedArtifact | null> {
+export async function pinJamArtifact(creds: JamCredentials, ref: PinnedArtifact | 'auto' | 'none' | null, options: GuestApiOptions = {}): Promise<PinnedArtifact | null> {
   const data = await request<{ pinnedArtifact: PinnedArtifact | null }>(url(`/v1/guest-links/jam/pin?${q({ network: creds.slug })}`, options), {
-    method: 'PUT', headers: jamHeaders(creds, null, true), body: JSON.stringify(ref === 'none' ? { kind: 'none' } : ref ? { kind: ref.kind, id: ref.id } : { kind: null }),
+    method: 'PUT', headers: jamHeaders(creds, null, true), body: JSON.stringify(ref === 'none' || ref === 'auto' ? { kind: ref } : ref ? { kind: ref.kind, id: ref.id } : { kind: null }),
   }, options);
   return data?.pinnedArtifact ?? null;
 }

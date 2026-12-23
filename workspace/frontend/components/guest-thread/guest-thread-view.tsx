@@ -2,7 +2,7 @@
 
 import { jamSignal } from '@/lib/jam-signal';
 import { JamLogo } from '@/components/jam/jam-logo';
-import { JAM_SHEET, JamDesk, JamKicker, JamTag, JamWorkRows, type WorkArtifact, type WorkTopic } from '@/components/jam/jam-work';
+import { JAM_SHEET, JamDesk, JamFirstTag, JamKicker, JamTag, JamWorkRows, type WorkArtifact, type WorkTopic } from '@/components/jam/jam-work';
 import { JamNoteEmbed, JamNotePage, splitNote } from '@/components/jam/jam-note';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AlertTriangle, Check, ChevronsUpDown, Clock, Cloud, Copy, Eye, Laptop, MessageSquare, NotebookText, PanelRight, Plus, UserPlus, X, Pencil } from 'lucide-react';
@@ -140,9 +140,9 @@ interface GuestThreadViewProps {
   ownerPanel?: ReactNode;
   /** A strip at the top of the conversation (owner page: "not saved yet", phone warning). */
   topBanner?: ReactNode;
-  /** Owner page: the artifact the owner opens is open for guests (null = closed). */
-  /** `'none'`: "don't show to guests" — nothing is pinned and the jam's main artifact doesn't open by itself. */
-  onPinChange?: (ref: PinnedArtifact | null | 'none') => void;
+  /** Owner page: the owner chose what visitors see first (the jam's cover). An artifact; `'auto'`: no
+   *  choice, so the jam opens on its notes, or without notes on its main artifact; `'none'`: nothing opens. */
+  onPinChange?: (ref: PinnedArtifact | 'auto' | 'none') => void;
   /** Guest page: where "I closed the owner's artifact" is remembered (sessionStorage). */
   pinStorageKey?: string;
   /** Guest page in the owner's preview: read only, nothing posts. */
@@ -363,17 +363,16 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
   const pin = ownerPin ?? (lead ? { kind: 'file' as const, id: lead.id } : null);
   const pinKey = pin ? `${pin.kind}:${pin.id}` : '';
   const pinnedSelection = selectionForPin(pin, resources);
-  // Someone opens or closes an artifact. The owner's choice is what guests see open.
+  // Someone opens or closes an artifact. What visitors see first is the owner's own choice (the
+  // "shown first" switch on an open artifact), not whatever the owner happens to have open.
   const openArtifact = (next: ShareSelection) => {
     setTopicOpen(null);
     setSelection(next);
-    if (isOwner) onPinChange?.({ kind: next.kind, id: next.id });
-    else setPinClosed(pinStorageKey, false);
+    if (!isOwner) setPinClosed(pinStorageKey, false);
   };
   const closeArtifact = () => {
     setSelection(null);
-    if (isOwner) onPinChange?.(null);
-    else setPinClosed(pinStorageKey, true);
+    if (!isOwner) setPinClosed(pinStorageKey, true);
   };
   // ── Room on a desktop: the conversation's width beside the topic or artifact ──
   const panelRef = useRef<HTMLElement>(null);
@@ -449,8 +448,8 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
     sendToAgent: (text: string) => sendRef.current(newPendingSend(text)) === 'sent',
   } : null), [commentsClient?.key, preview, removed, isOwner, info.canPost, !!guest, !!account, canAskAgent, commentAgent?.name]); // eslint-disable-line react-hooks/exhaustive-deps
   const attachmentSource = useMemo(() => (resourceSource ? shareAttachmentSource(resourceSource, (next) => openRef.current(next)) : undefined), [resourceSource]);
-  // The owner's open artifact opens here too (desktop only; on a phone a banner offers it).
-  // The owner gets it back on load; a guest also when it changes, unless they closed it.
+  // The artifact the owner chose to show first opens when the page loads, on a phone too
+  // (unless this person closed it); a later change of that choice does not move anyone's page.
   // Without an owner's choice the jam's lead opens: when the page loads (unless this person closed
   // it), and again when the agent makes a newer one, so a change they asked for comes up by itself.
   const noteFirst = useRef(false);
@@ -458,7 +457,7 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
   const appliedPin = useRef<string | null>(null);
   const seenLead = useRef<string | null>(null);
   useEffect(() => {
-    if (!resourceSource || !wide || appliedPin.current === pinKey) return;
+    if (!resourceSource || (!wide && !ownerPin) || appliedPin.current === pinKey) return;
     if (!pinKey) { appliedPin.current = pinKey; return; }
     if (!pinnedSelection) return; // wait for the shelf to know it
     const first = appliedPin.current === null;
@@ -477,7 +476,8 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
       return;
     }
     seenLead.current = leadKey;
-    if (isOwner) { if (first) setSelection((prev) => prev ?? pinnedSelection); return; }
+    if (!first) return;
+    if (isOwner) { if (wide) setSelection((prev) => prev ?? pinnedSelection); return; }
     if (pinClosed(pinStorageKey)) return;
     setTopicOpen(null);
     setSelection(pinnedSelection);
@@ -485,7 +485,11 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
   // On a phone the artifact would cover the conversation, so a strip offers it.
   // (What the jam made is in the Artifacts row there; the strip is for what the owner chose to show.)
   const showPinBanner = !isOwner && !!ownerPin && !wide && !!pinnedSelection && selectionKey(openSelection) !== pinKey;
-  const guestsSeeOpen = isOwner && !!openSelection && selectionKey(openSelection) === pinKey;
+  // What visitors see first: the owner's choice, else the notes, else the jam's main artifact.
+  const firstShown = ownerPin ? pinKey : topics.length > 0 ? 'notes' : pinKey;
+  // The owner's page marks it on its tile.
+  const firstTag = isOwner && onPinChange && !info.leadOff ? { label: t('shareJam.shownFirst'), title: t('shareJam.shownFirstHint') } : null;
+  const guestsSeeOpen = isOwner && !!openSelection && selectionKey(openSelection) === firstShown;
 
   const handleSubmit = () => {
     const content = composeOutgoing(draft, !!askTarget, askTarget);
@@ -580,6 +584,7 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
     <div data-share-resources="">
       {/* The notes are listed on their own page (its index), beside the conversation or, on a phone, in the Notes tab. */}
       <JamWorkRows topics={[]} artifacts={artifacts} labels={workLabels} onTopic={openTopic} onArtifact={openChip} thumb={artifactThumb}
+        tagged={firstTag && pin && firstShown !== 'notes' ? { id: pin.id, ...firstTag } : null}
         activeTopic={shownTopic ? (noteAt && topics.some((x) => x.id === noteAt) ? noteAt : shownTopic.id) : null} activeArtifact={shownTopic ? null : openSelection?.id ?? null}
         // The open file's actions (comments, download, …) are put here by its viewer.
         lead={twoSides && topics.length > 0 ? (
@@ -589,7 +594,8 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
               thumbTall ? 'w-[124px] flex-col items-stretch gap-1 rounded-[5px] p-1 text-[11px]' : 'items-center gap-1.5 rounded-[4px] py-1 pr-2.5 pl-[7px] text-xs',
               shownTopic ? 'border-violet-700 text-foreground shadow-[inset_0_-2px_0_var(--color-violet-700)] dark:border-violet-400 dark:shadow-[inset_0_-2px_0_var(--color-violet-400)]' : 'text-muted-foreground hover:border-violet-700 hover:text-foreground dark:hover:border-violet-400')}>
             {thumbTall ? (
-              <span className="grid h-[50px] w-full place-items-center overflow-hidden rounded-[3px] border bg-violet-600/[0.09] dark:bg-violet-400/10" aria-hidden="true">
+              <span className="relative grid h-[50px] w-full place-items-center overflow-hidden rounded-[3px] border bg-violet-600/[0.09] dark:bg-violet-400/10">
+                {firstTag && firstShown === 'notes' && <JamFirstTag {...firstTag} floating />}
                 <span className="flex h-[38px] w-[30px] flex-col gap-[3px] rounded-[2px] border border-violet-700/30 bg-[var(--jam-paper,var(--card))] px-[5px] pt-[6px] shadow-[0_1px_0_rgba(0,0,0,0.12)] dark:border-violet-300/30">
                   <span className="h-[3px] w-[70%] rounded-full bg-violet-700/80 dark:bg-violet-300/80" />
                   <span className="h-[2px] w-full rounded-full bg-foreground/25" />
@@ -601,6 +607,7 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
             <span className={cn('flex items-baseline gap-1.5', thumbTall && 'px-0.5 leading-[1.35]')}>
               <span className="font-medium text-foreground">{t('jamWork.topics')}</span>
               <span className="font-mono text-[11px] text-muted-foreground">{topics.length}</span>
+              {!thumbTall && firstTag && firstShown === 'notes' && <JamFirstTag {...firstTag} />}
             </span>
           </button>
         ) : undefined}
@@ -642,7 +649,7 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
   };
   const artifactView = (selection: ShareSelection, docked = false) => (
     <ShareArtifactViewer source={resourceSource!} selection={selection} onClose={closeArtifact} comments={commentsSetup} {...(docked ? { toolbar: toolsEl, commentsDock: { host: commentsEl, show: showComments, onCount: setCommentCount } } : {})}
-      {...(isOwner && onPinChange ? { guestsSee: guestsSeeOpen, onGuestsSeeChange: (see: boolean) => onPinChange(see ? { kind: selection.kind, id: selection.id } : 'none') } : {})} />
+      {...(isOwner && onPinChange ? { guestsSee: guestsSeeOpen, onGuestsSeeChange: (see: boolean) => onPinChange(see ? { kind: selection.kind, id: selection.id } : ownerPin ? 'auto' : 'none') } : {})} />
   );
   // Comments are on files: the tab is there when the jam has any, beside the work (not on a phone, where the file is a sheet).
   const commentsTab = twoSides && !!commentsSetup && (resources.files.length > 0 || topics.length > 0);

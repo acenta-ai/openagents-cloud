@@ -463,26 +463,29 @@ it('shows "Saved to your jams" for a saved jam', async () => {
   expect(host.querySelector('[data-owner-save-strip]')).toBeNull();
 });
 
-it('pins what the owner opens for guests, unpins on close, and can hide it while keeping it open', async () => {
+it('opening or closing an artifact does not change what visitors see first; the switch does', async () => {
   serve(ownerServer());
   await open();
   const pins = () => fetchMock.mock.calls.filter((c) => String(c[0]).includes('/jam/pin')).map((c) => JSON.parse(String((c[1] as RequestInit).body)));
   const tile = [...host.querySelectorAll('[data-share-resources] li button')].find((b) => b.textContent?.includes('notes.md')) as HTMLElement;
+  // The jam's only artifact is what it opens on by itself: its tile says so before anything is chosen.
+  expect(tile.querySelector('[data-jam-first-tag]')).not.toBeNull();
   await act(async () => { tile.click(); });
   await wait(600);
-  expect(pins()).toEqual([{ kind: 'file', id: 'f-md' }]);
-  expect(host.querySelector('[data-guests-see="on"]')).not.toBeNull();
-  // Closing the viewer closes it for guests too.
+  expect(pins()).toEqual([]);
+  const toggle = () => host.querySelector('[data-jam-row="artifacts"] [data-guests-see]') as HTMLElement;
+  expect(toggle().getAttribute('data-guests-see')).toBe('on');
+  // Off: nothing opens for visitors. On again: this artifact, by the owner's choice.
+  await act(async () => { toggle().click(); });
+  await wait(600);
+  expect(pins()).toEqual([{ kind: 'none' }]);
+  await act(async () => { toggle().click(); });
+  await wait(600);
+  expect(pins().at(-1)).toEqual({ kind: 'file', id: 'f-md' });
+  // Closing the viewer leaves the choice alone.
   await act(async () => { (host.querySelector('[data-share-viewer-close]') as HTMLElement).click(); });
   await wait(600);
-  expect(pins().at(-1)).toEqual({ kind: null });
-  // Quick open/close flips settle into one call.
-  await act(async () => { tile.click(); });
-  await act(async () => { tile.click(); });
-  await act(async () => { tile.click(); });
-  await wait(600);
-  expect(pins()).toHaveLength(3);
-  expect(pins().at(-1)).toEqual({ kind: 'file', id: 'f-md' });
+  expect(pins()).toHaveLength(2);
 });
 
 it('opens the main artifact for the owner of a fork, and leaves any other owner’s page as it was', async () => {
@@ -500,14 +503,13 @@ it('opens the main artifact for the owner of a fork, and leaves any other owner�
   expect(fetchMock.mock.calls.some((c) => String(c[0]).includes('/jam/pin'))).toBe(false);
 });
 
-it('reopens the artifact guests see when the owner comes back, without pinning again', async () => {
+it('reopens the artifact shown first when the owner comes back, without choosing it again', async () => {
   serve(ownerServer({ ...JAM, pinnedArtifact: { kind: 'file', id: 'f-md' } }));
   await open();
   await wait(50);
   expect(host.querySelector('[data-jam-work]')?.textContent).toContain('notes.md');
   await wait(600);
   expect(fetchMock.mock.calls.some((c) => String(c[0]).includes('/jam/pin'))).toBe(false);
-  // "Show to guests" toggles back on from the viewer header once hidden.
   expect(host.querySelector('[data-guests-see="on"]')).not.toBeNull();
 });
 
@@ -519,7 +521,7 @@ it('turns Ask on by default for the owner, even with several agents', async () =
   expect(chips[1].getAttribute('data-state')).toBe('off');
 });
 
-it('"Don’t show to guests" unpins but keeps the artifact open for the owner', async () => {
+it('switching "shown first" off keeps the artifact open for the owner', async () => {
   serve(ownerServer({ ...JAM, pinnedArtifact: { kind: 'file', id: 'f-md' } }));
   await open();
   await wait(50);
@@ -529,9 +531,8 @@ it('"Don’t show to guests" unpins but keeps the artifact open for the owner', 
   await act(async () => { chip.click(); });
   await wait(600);
   const pin = fetchMock.mock.calls.filter((c) => String(c[0]).includes('/jam/pin')).map((c) => JSON.parse(String((c[1] as RequestInit).body)));
-  expect(pin).toEqual([{ kind: 'none' }]);   // nothing pinned, and the main artifact doesn't open by itself either
+  expect(pin).toEqual([{ kind: 'auto' }]);   // no choice any more: the jam opens as it does by itself
   expect(host.querySelector('[data-share-artifact-panel]')).not.toBeNull();
-  expect(host.querySelector('[data-guests-see="off"]')).not.toBeNull();
 });
 
 const COMMANDS = ['npm i -g @openagents-org/agent-launcher', 'agn create helper --path ~/helper', 'agn connect helper tok-xyz'];
