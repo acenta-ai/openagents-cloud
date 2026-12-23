@@ -2912,7 +2912,7 @@ export const messages: Messages = {
     translated: '已由 AI 翻译为{language}。',
     translatedSome: '已由 AI 翻译为{language}：目前完成 {done}/{total} 条笔记。',
     showOriginal: '查看原文',
-    readIn: '用{language}阅读',
+    readIn: '用 {language} 阅读',
     translateFailed: '暂时无法翻译。',
     tryAgain: '重试',
   },

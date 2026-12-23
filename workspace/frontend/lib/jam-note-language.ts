@@ -73,6 +73,27 @@ export function offersTranslation(topics: Pick<JamTopicSummary, 'title' | 'summa
   return true;
 }
 
+/**
+ * Whether the reader reads the language the notes are written in: it is anywhere in their browser's
+ * list, not only first. A Chinese speaker whose browser says "English, then Chinese" gets the notes
+ * as written and the translation as an offer. Only told for Chinese, Japanese and Korean notes.
+ */
+export function readsWritten(topics: Pick<JamTopicSummary, 'title' | 'summary'>[], preferred: readonly string[] | undefined | null): boolean {
+  const written = notesLanguage(topics);
+  if (!written || written === 'latin') return false;
+  return (preferred ?? []).some((tag) => (tag || '').toLowerCase().split('-')[0] === written);
+}
+
+/**
+ * The language tag to show the page's own buttons and labels in, when the reader has made no choice
+ * and reads the language the jam is written in. Null: leave the interface as it is.
+ */
+export function interfaceLanguage(topics: Pick<JamTopicSummary, 'title' | 'summary'>[], preferred: readonly string[] | undefined | null): string | null {
+  if (!readsWritten(topics, preferred)) return null;
+  const written = notesLanguage(topics);
+  return (preferred ?? []).find((tag) => (tag || '').toLowerCase().split('-')[0] === written) ?? null;
+}
+
 /** The notes with the translated title and text laid over the ones that have one; the rest stay as written. */
 export function inReaderLanguage(topics: JamTopicSummary[], translation: NoteTranslation | null): JamTopicSummary[] {
   if (!translation) return topics;

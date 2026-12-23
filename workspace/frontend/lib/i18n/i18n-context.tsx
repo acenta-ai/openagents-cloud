@@ -36,6 +36,11 @@ interface I18nContextValue {
   isAutoDetected: boolean;
   /** Clears the stored choice and re-detects from the browser/region. */
   resetLocale: () => void;
+  /**
+   * Shows the page in `locale` for this visit when the visitor has made no choice of their own
+   * (a page written in a language the visitor reads). Nothing is stored; a stored choice wins.
+   */
+  suggestLocale: (locale: Locale) => void;
 }
 
 const I18nContext = createContext<I18nContextValue | null>(null);
@@ -99,6 +104,12 @@ export function I18nProvider({
     setLocaleState(detectBrowserLocale() ?? DEFAULT_LOCALE);
   }, []);
 
+  const suggestLocale = useCallback((next: Locale) => {
+    if (!isLocale(next) || !isAutoDetected) return;
+    refined.current = true;
+    setLocaleState(next);
+  }, [isAutoDetected]);
+
   const value = useMemo<I18nContextValue>(() => {
     const catalogue = getCatalogue(locale);
     return {
@@ -106,9 +117,10 @@ export function I18nProvider({
       isAutoDetected,
       setLocale,
       resetLocale,
+      suggestLocale,
       t: (key, params) => translate(catalogue, FALLBACK_CATALOGUE, locale, key, params),
     };
-  }, [locale, isAutoDetected, setLocale, resetLocale]);
+  }, [locale, isAutoDetected, setLocale, resetLocale, suggestLocale]);
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }

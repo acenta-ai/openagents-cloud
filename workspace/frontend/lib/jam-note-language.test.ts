@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { inReaderLanguage, notesLanguage, offersTranslation, readerLanguage, saveChoice, savedChoice, toNoteTranslation, translatedCount } from './jam-note-language';
+import { inReaderLanguage, interfaceLanguage, notesLanguage, offersTranslation, readerLanguage, readsWritten, saveChoice, savedChoice, toNoteTranslation, translatedCount } from './jam-note-language';
 import { guestResourceSource, jamResourceSource } from './share-resources';
 
 const zh = [{ id: 'a', title: '关于这个项目', summary: '这是一个把 Markdown 存进公众号草稿箱的命令行工具，一条命令就能完成。\n\n![演示](demo.html)' }];
@@ -77,5 +77,27 @@ describe('fetchNoteTranslation', () => {
     const fetchImpl = vi.fn(async (_url: string) => new Response(JSON.stringify(answer), { status: 200 }));
     await jamResourceSource({ slug: 'abc', token: 't' } as never, { baseUrl: 'https://api.test', fetchImpl: fetchImpl as unknown as typeof fetch }).fetchNoteTranslation!('zh');
     expect(String(fetchImpl.mock.calls[0][0])).toBe('https://api.test/v1/guest-links/jam/notes/translation?network=abc&lang=zh');
+  });
+});
+
+describe('a reader who lists the language of the notes', () => {
+  const chinese = [{ title: '认识手工川', summary: '每周都有一件工作，让你忍不住想这个能交给人工智能吗？把那件事带来就好。' }];
+  const english = [{ title: 'Weekly sign-ups', summary: 'A chart of the sign-ups for each week of the last quarter, with notes.' }];
+
+  it('reads Chinese notes as written when Chinese is second in the list', () => {
+    expect(readsWritten(chinese, ['en-US', 'zh-CN'])).toBe(true);
+    expect(readsWritten(chinese, ['en-US', 'en'])).toBe(false);
+    expect(readsWritten(chinese, [])).toBe(false);
+    expect(readsWritten(chinese, null)).toBe(false);
+  });
+
+  it('says nothing about notes in Latin script', () => {
+    expect(readsWritten(english, ['zh-CN', 'en-US'])).toBe(false);
+    expect(interfaceLanguage(english, ['zh-CN', 'en-US'])).toBeNull();
+  });
+
+  it('names the reader\'s own tag for the labels', () => {
+    expect(interfaceLanguage(chinese, ['en-US', 'zh-TW', 'zh-CN'])).toBe('zh-TW');
+    expect(interfaceLanguage(chinese, ['en-US'])).toBeNull();
   });
 });
