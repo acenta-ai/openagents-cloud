@@ -131,6 +131,16 @@ export function useI18n(): I18nContextValue {
   return ctx;
 }
 
+const NO_SUGGESTION = () => {};
+
+/**
+ * `suggestLocale` on its own: a page written in a language the visitor reads asks for its labels
+ * in that language. Does nothing outside a provider, so a page can call it wherever it renders.
+ */
+export function useSuggestLocale(): (locale: Locale) => void {
+  return useContext(I18nContext)?.suggestLocale ?? NO_SUGGESTION;
+}
+
 /** Shorthand for components that only need the translate function. */
 export function useT(): TranslateFn {
   return useI18n().t;

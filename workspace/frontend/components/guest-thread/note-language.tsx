@@ -4,7 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Languages } from 'lucide-react';
 
 import { Spinner } from '@/components/ui/spinner';
-import { matchLocale, useI18n } from '@/lib/i18n';
+import { useT } from '@/lib/i18n';
+import { useSuggestLocale } from '@/lib/i18n/i18n-context';
+import { matchLocale } from '@/lib/i18n/locales';
 import type { JamTopicSummary } from '@/lib/guest-thread';
 import {
   NOTE_LANGUAGES, inReaderLanguage, interfaceLanguage, offersTranslation, readerLanguage, readsWritten, saveChoice, savedChoice, translatedCount,
@@ -23,7 +25,8 @@ type State = 'original' | 'loading' | 'translated' | 'failed';
  * Null line: nothing to offer (same language, a self-hosted server, no notes).
  */
 export function useNoteLanguage(source: ShareResourceSource | null | undefined, written: JamTopicSummary[]): { topics: JamTopicSummary[]; line: ReactNode } {
-  const { t, suggestLocale } = useI18n();
+  const t = useT();
+  const suggestLocale = useSuggestLocale();
   // The browser's language is read after the first render, so the server's page and the browser's agree.
   const [reader, setReader] = useState<string | null>(null);
   const [preferred, setPreferred] = useState<readonly string[]>([]);
