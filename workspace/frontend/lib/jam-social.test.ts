@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { compactCount, countJamView, fetchJamSocial, markViewed, setJamLike, viewedKey, viewedToday, withLike } from './jam-social';
+import { compactCount, countJamView, fetchJamSocial, markViewed, setJamLike, viewedKey, viewedToday, withLike, toJamVisitors } from './jam-social';
 
 const reply = (data: unknown) => vi.fn(async () => new Response(JSON.stringify({ code: 0, data }), { status: 200 }));
 
@@ -41,5 +41,12 @@ describe('jam social', () => {
     expect(calls[1][0]).toBe('https://api.test/v1/jam/public/social/tok/view');
     expect(calls[1][1]).toMatchObject({ method: 'POST', headers: { Authorization: 'Bearer bearer-1' } });
     expect(calls[2][1]).toMatchObject({ method: 'PUT', body: '{"on":true}' });
+  });
+
+  it('reads the visitors the server sent and drops what is malformed', () => {
+    expect(toJamVisitors({ total: 3, faces: ['a', 'b'] })).toEqual({ total: 3, faces: ['a', 'b'] });
+    expect(toJamVisitors({ total: 1, faces: ['a', 'b', 7, ''] })).toEqual({ total: 2, faces: ['a', 'b'] });
+    expect(toJamVisitors(undefined)).toEqual({ total: 0, faces: [] });
+    expect(toJamVisitors({ total: -4, faces: 'x' })).toEqual({ total: 0, faces: [] });
   });
 });

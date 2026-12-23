@@ -2253,7 +2253,7 @@ def test_a_published_jam_counts_views_and_likes(client, db, cloud, no_push, monk
     assert client.get(f"/v1/jam/public/social/{token}").status_code == 404
     assert client.post(f"/v1/jam/public/social/{token}/view").status_code == 404
     client.post(f"/v1/jam/publish?network={network}", json={"on": True}, headers=owner)
-    assert client.get(f"/v1/jam/public/social/{token}").json()["data"] == {"views": 0, "likes": 0, "forks": 0, "liked": False}
+    assert client.get(f"/v1/jam/public/social/{token}").json()["data"] == {"views": 0, "likes": 0, "forks": 0, "liked": False, "visitors": {"total": 0, "faces": []}}
 
     # A visitor's page counts once a day; another visitor counts again; the owner never does.
     one, two = {"User-Agent": "browser-one"}, {"User-Agent": "browser-two"}

@@ -32,6 +32,7 @@ import {
 import { Spinner } from '@/components/ui/spinner';
 import { WithTooltip } from '@/components/ui/with-tooltip';
 import { JamHeaderCrowd } from './jam-header-crowd';
+import type { JamVisitors } from '@/lib/jam-social';
 import { JamPageActions, JamPageFoot, JamVersionLine } from './jam-page-bar';
 import { InlineImagesContext, isImageName, type InlineImages } from '@/components/chat/inline-images';
 import { isControlMessage } from '@/lib/control-messages';
@@ -122,6 +123,8 @@ interface GuestThreadViewProps {
   /** Buttons at the end of the thread header (owner: guest link, "Keep this conversation"; guest: "Continue in my workspace"). */
   /** What the header keeps under More (the owner's publish and My jams, a reader's views and likes). */
   headerActions?: ReactNode;
+  /** A published jam's visitors (who asked its agent or liked it), shown unnamed after the people in the header. */
+  visitors?: JamVisitors | null;
   /** The one header button that stays in view: claim or move for the owner, fork for a reader. */
   headerPrimary?: ReactNode;
   /** The owner's Share: open the guest link and who may use it. Without it, Share copies the jam's address. */
@@ -204,7 +207,7 @@ function selectionForPin(pin: PinnedArtifact | null | undefined, resources: Shar
 /** Under a dollar left: the account row turns amber before a request is refused. */
 const LOW_CREDITS_MICROS = 1_000_000;
 
-export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle', onLoadOlder, viewer = 'guest', guest = null, nameRequest = null, sendTick, send, retry, cancelQueued, join, cancelName, headerActions, headerPrimary, onShare, requests, decisions, onDecide, resourceSource = null, removed = false, ownerPanel, topBanner, onPinChange, pinStorageKey, preview = false, agentActions, launcherCommand, onConnectAgent, onInvite, onUpdateWithAgent, onSignIn, loadCredits, onResendVerification, commentsClient, composerReplacement, visitorAsk, privateThread, account = null, onSignOut, addFromAgent = null, onEditDetails, frameClassName = 'h-dvh' }: GuestThreadViewProps) {
+export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle', onLoadOlder, viewer = 'guest', guest = null, nameRequest = null, sendTick, send, retry, cancelQueued, join, cancelName, headerActions, visitors = null, headerPrimary, onShare, requests, decisions, onDecide, resourceSource = null, removed = false, ownerPanel, topBanner, onPinChange, pinStorageKey, preview = false, agentActions, launcherCommand, onConnectAgent, onInvite, onUpdateWithAgent, onSignIn, loadCredits, onResendVerification, commentsClient, composerReplacement, visitorAsk, privateThread, account = null, onSignOut, addFromAgent = null, onEditDetails, frameClassName = 'h-dvh' }: GuestThreadViewProps) {
   const t = useT();
   const { formatNumber } = useFormatters();
   const isOwner = viewer === 'owner';
@@ -709,7 +712,7 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
               // A jam nobody put a name on leads with its agent and title: no "by Owner".
               : info.owner.named !== false && <span className="hidden shrink-0 truncate text-[13px] text-muted-foreground md:inline" data-jam-owner-byline="">{t('jamFork.byOwner', { owner: info.owner.name })}</span>)}
           {/* Who is here, and a way to bring someone in. (Not in the read-only preview.) */}
-          {!preview && <JamHeaderCrowd agents={info.agents} people={people} onOpen={() => { setPanelOpen(true); setTab('people'); }}
+          {!preview && <JamHeaderCrowd agents={info.agents} people={people} visitors={visitors} onOpen={() => { setPanelOpen(true); setTab('people'); }}
             invite={invite ? { label: t('jamAgents.invitePeople'), hint: invite.hint, onClick: invite.onClick } : null}
             addAgent={agentActions?.canAdd ? { label: addAgentLabel, onClick: agentActions.onAdd } : null}
             update={isOwner && onUpdateWithAgent ? { label: t('jamAgentUpdate.open'), hint: t('jamAgentUpdate.openHint'), onClick: onUpdateWithAgent } : null} />}

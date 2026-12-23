@@ -9,6 +9,7 @@ import { generalQuestions } from '@/lib/jam-example-questions';
 import { PrivateAnswers, usePrivateAsk } from '@/components/share/jam-private-answers';
 import { getApiBaseUrl } from '@/lib/api-base';
 import { JamSocialBar } from '@/components/share/jam-social';
+import { fetchJamSocial, toJamVisitors, type JamVisitors } from '@/lib/jam-social';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { useT } from '@/lib/i18n';
 import { goToCentralLogin, goToCentralLogout } from '@/lib/auth-redirects';
@@ -71,6 +72,15 @@ export function SharedThread({ token, preview = false, appUrl, forkNow = false }
   // A published jam's own agent answers visitors on the page; where it doesn't (switched off, agent not ready), asking forks as before.
   const askHere = !!thread.info?.published && !!thread.info?.publicAsk;
   const priv = usePrivateAsk(token, idToken, askHere);
+  // Who came by a published jam (asked its agent, liked it): read on arrival and again once this visitor has asked.
+  const [visitors, setVisitors] = useState<JamVisitors | null>(null);
+  const showVisitors = !preview && !!thread.info?.published;
+  useEffect(() => {
+    if (!showVisitors) { setVisitors(null); return; }
+    let live = true;
+    fetchJamSocial(token, null).then((social) => { if (live) setVisitors(toJamVisitors(social.visitors)); }).catch(() => { /* the row shows who is in the jam */ });
+    return () => { live = false; };
+  }, [token, showVisitors, priv.asked]);
   // The owner of a published jam, as their profile page has them (name, picture, the line under the name).
   const ownerProfileUrl = thread.info?.published ? thread.info.ownerProfileUrl ?? null : null;
   const [profile, setProfile] = useState<{ displayName?: string; bio?: string; avatarUrl?: string } | null>(null);
@@ -146,6 +156,7 @@ export function SharedThread({ token, preview = false, appUrl, forkNow = false }
         <JamSocialBar token={token} bearer={idToken} authReady={!loading}
           onSignIn={() => { if (elsewhere) toApp(false); else goToCentralLogin(() => { void signIn(); }); }} />
       )}
+      visitors={visitors}
       headerPrimary={preview ? undefined : info.canFork ? forkButton : <ContinueInWorkspace token={token} />}
       composerReplacement={readOnly ? (info.canFork ? (
         <VisitorAskBox token={token} idToken={idToken} onSignUp={signUp} agent={info.owner.named !== false ? t('jamFork.personAgent', { name: shortName(profile?.displayName || info.owner.name) }) : agentName} authReady={!loading} startOpen={forkNow} free={askHere || !!info.freeFork} onAsk={askHere ? priv.ask : undefined} waiting={priv.busy}

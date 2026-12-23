@@ -2,7 +2,17 @@
 import { getApiBaseUrl } from './api-base';
 import { request, type GuestApiOptions } from './guest-thread-api';
 
-export interface JamSocial { views: number; likes: number; forks: number; liked: boolean }
+/** People who asked the jam's agent or liked the jam: how many, and picture seeds for the latest. Unnamed. */
+export interface JamVisitors { total: number; faces: string[] }
+export interface JamSocial { views: number; likes: number; forks: number; liked: boolean; visitors?: JamVisitors }
+
+/** What the server said about visitors, with anything malformed dropped. */
+export function toJamVisitors(raw: unknown): JamVisitors {
+  const data = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const faces = (Array.isArray(data.faces) ? data.faces : []).filter((face): face is string => typeof face === 'string' && !!face);
+  const total = typeof data.total === 'number' && Number.isFinite(data.total) ? Math.max(0, Math.floor(data.total)) : 0;
+  return { total: Math.max(total, faces.length), faces };
+}
 
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>;
 
