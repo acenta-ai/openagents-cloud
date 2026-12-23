@@ -171,3 +171,41 @@ def test_asking_is_refused_where_it_does_not_apply(client, db, cloud, no_push, m
     assert _ask(client, token, "Hello?").status_code == 200
     assert db.query(EventRecord).filter_by(type=jam_ask.TYPE).count() == 1
     assert db.query(EventRecord).filter(EventRecord.type == "workspace.message.posted", EventRecord.target.like("%/visitor/%")).count() == 0
+
+
+def test_the_page_is_given_unnamed_faces_of_who_asked_or_liked(client, db, cloud, no_push, monkeypatch):
+    data, owner, network, token = _published(client, cloud, monkeypatch)
+    social = lambda **headers: client.get(f"/v1/jam/public/social/{token}", headers=headers).json()["data"]["visitors"]  # noqa: E731
+    assert social() == {"total": 0, "faces": []}
+
+    # Someone with no account asks: one face. Asking again is still one person.
+    first = _ask(client, token, "What is on this page?").json()["data"]
+    vera = first["visitor"]
+    assert _finish(client, cloud.started[-1], output="A landing page.").status_code == 200
+    one = social()
+    assert one["total"] == 1 and len(one["faces"]) == 1
+    assert _ask(client, token, "And who made it?", vera).status_code == 200
+    assert _finish(client, cloud.started[-1], output="Its owner.").status_code == 200
+    assert social() == one
+
+    # A face says nothing about the visitor: not their pass, not their id.
+    face = one["faces"][0]
+    assert face not in vera and vera.partition(".")[0] not in face and len(face) == 12
+
+    # Someone signed in likes, then asks: one more person, not two. The latest comes first.
+    rita = {"Authorization": f"Bearer {_account('Rita Reader')}"}
+    assert client.put(f"/v1/jam/public/social/{token}/like", json={"on": True}, headers=rita).json()["data"]["likes"] == 1
+    two = social()
+    assert two["total"] == 2 and two["faces"][1] == face
+    assert _ask(client, token, "Can I reuse this?", **rita).status_code == 200
+    assert social()["total"] == 2
+    # Everyone is given the same faces, whoever looks; no name or address is in the answer.
+    assert social(**rita) == social()
+    assert "rita" not in str(client.get(f"/v1/jam/public/social/{token}").json()).lower()
+
+    # Taking a like back removes a person who did nothing else.
+    omar = {"Authorization": f"Bearer {_account('Omar Other')}"}
+    client.put(f"/v1/jam/public/social/{token}/like", json={"on": True}, headers=omar)
+    assert social()["total"] == 3
+    client.put(f"/v1/jam/public/social/{token}/like", json={"on": False}, headers=omar)
+    assert social()["total"] == 2

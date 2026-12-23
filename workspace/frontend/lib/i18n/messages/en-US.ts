@@ -2897,6 +2897,8 @@ export const messages = {
     crowdSummary: 'Who is here: {agents}, {people}',
     crowdAgents: { one: '{count} agent', other: '{count} agents' },
     crowdPeople: { one: '{count} person', other: '{count} people' },
+    crowdWithVisitors: '{here}. {visitors} asked or liked',
+    crowdVisitors: { one: '{count} visitor', other: '{count} visitors' },
     crowdAdd: 'Invite people or add an agent',
     ownerBadge: 'Owner page · don’t share this link',
     workLabel: 'Notes and artifacts',

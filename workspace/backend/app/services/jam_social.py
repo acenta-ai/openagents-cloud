@@ -97,9 +97,50 @@ def view(db, workspace, user: Optional[User]) -> dict:
     return {**numbers, "forks": _forks(db, workspace), "liked": liked}
 
 
+FACES = 8   # visitor faces a page is given; the rest are a number
+
+
+def _face(visitor: str) -> str:
+    """A picture seed for a visitor that says nothing else about them (not their id, not their account)."""
+    return hashlib.sha256(f"jam-face\n{visitor}".encode("utf-8")).hexdigest()[:12]
+
+
+def visitors(db, link, workspace, channel) -> dict:
+    """Who came by and did something: asked the jam's agent a question, or liked the jam.
+    {"total", "faces"}: how many people, and picture seeds for the latest of them. No names and
+    no accounts: a visitor stays unnamed on the page."""
+    seen: dict = {}   # visitor id -> when they last did something (ms)
+    try:
+        with db.begin_nested():
+            from app.models import EventRecord
+            from app.services import jam_ask
+            prefix = f"channel/{channel.name}/visitor/"
+            asked = db.execute(select(EventRecord.target, func.max(EventRecord.timestamp)).where(
+                EventRecord.network_id == str(workspace.id), EventRecord.type == jam_ask.TYPE,
+                EventRecord.target.like(prefix + "%"), EventRecord.source.like("human:%")).group_by(EventRecord.target)).all()
+            for target, at in asked:
+                seen[target[len(prefix):]] = int(at or 0)
+    except Exception:
+        logger.exception("jam social: could not read who asked in %s", workspace.id)
+    try:
+        with db.begin_nested():
+            if ensure_tables(db):
+                for user_id, at in db.execute(select(JamLike.user_id, JamLike.created_at).where(JamLike.workspace_id == str(workspace.id))).all():
+                    # The id a signed-in person asks under (jam_ask.visitor_for), so asking and liking is one person.
+                    visitor = "u" + hashlib.sha256(f"{link.id}\n{user_id}".encode("utf-8")).hexdigest()[:16]
+                    seen[visitor] = max(seen.get(visitor, 0), int(at.timestamp() * 1000) if at is not None else 0)
+    except Exception:
+        logger.exception("jam social: could not read who liked %s", workspace.id)
+    latest = sorted(seen, key=lambda visitor: (-seen[visitor], visitor))[:FACES]
+    return {"total": len(seen), "faces": [_face(visitor) for visitor in latest]}
+
+
 def state(db, token: str, authorization: Optional[str] = None) -> dict:
-    workspace, _channel = _published(db, token)
-    return view(db, workspace, _user(db, authorization))
+    from app.services import jam_fork
+    link, workspace, channel = svc.live_link(db, token)
+    if not jam_fork.is_published(workspace):
+        raise svc.LinkError(404, "Only a published jam has views and likes.")
+    return {**view(db, workspace, _user(db, authorization)), "visitors": visitors(db, link, workspace, channel)}
 
 
 def _visitor(workspace_id: str, user: Optional[User], address: Optional[str], agent: Optional[str]) -> str:

@@ -6,11 +6,13 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { useT } from '@/lib/i18n';
 import type { ThreadPerson } from '@/lib/guest-thread';
 import type { GuestThreadAgent } from '@/lib/guest-thread-api';
+import type { JamVisitors } from '@/lib/jam-social';
 import { PersonAvatar } from './guest-message-row';
 
 /**
  * In the jam's header: who is here (agents first, then people) as overlapping pictures that open
- * the People tab, and a "+" to invite someone or add an agent.
+ * the People tab, and a "+" to invite someone or add an agent. A published jam also shows its
+ * visitors (who asked its agent or liked it) after them, as unnamed faces.
  */
 
 /** Pictures shown before the rest become "+N". */
@@ -21,9 +23,10 @@ const later = (run: () => void) => { setTimeout(run, 0); };
 
 export interface CrowdAction { label: string; hint?: string; onClick: () => void }
 
-export function JamHeaderCrowd({ agents, people, onOpen, invite, addAgent, update }: {
+export function JamHeaderCrowd({ agents, people, visitors, onOpen, invite, addAgent, update }: {
   agents: GuestThreadAgent[];
   people: ThreadPerson[];
+  visitors?: JamVisitors | null;
   /** Opens the list of everyone here. */
   onOpen: () => void;
   invite?: CrowdAction | null;
@@ -32,21 +35,26 @@ export function JamHeaderCrowd({ agents, people, onOpen, invite, addAgent, updat
   update?: CrowdAction | null;
 }) {
   const t = useT();
-  const total = agents.length + people.length;
+  const visiting = visitors?.total ?? 0;
+  const total = agents.length + people.length + visiting;
   if (total === 0 && !invite && !addAgent && !update) return null;
   const faces = [
     ...agents.map((agent) => ({ key: `agent:${agent.name}`, face: <AgentAvatar name={agent.name} size={24} className={`${FACE} bg-background [&_svg]:size-full!`} /> })),
     ...people.map((person) => ({ key: `person:${person.key}`, face: <PersonAvatar seed={person.avatarSeed} name={person.name} className={`${FACE} size-6 text-[0.6rem]`} /> })),
+    ...(visitors?.faces ?? []).map((seed) => ({ key: `visitor:${seed}`, face: <span className="flex" data-jam-crowd-visitor=""><PersonAvatar seed={seed} className={`${FACE} size-6`} /></span> })),
   ];
-  const more = Math.max(0, faces.length - SHOWN);
-  const summary = t('jamPage.crowdSummary', { agents: t('jamPage.crowdAgents', { count: agents.length }), people: t('jamPage.crowdPeople', { count: people.length }) });
+  // Everyone counts, with or without a picture: visitors past the ones the server sent are part of "+N".
+  const more = Math.max(0, total - Math.min(faces.length, SHOWN));
+  const here = t('jamPage.crowdSummary', { agents: t('jamPage.crowdAgents', { count: agents.length }), people: t('jamPage.crowdPeople', { count: people.length }) });
+  const summary = visiting ? t('jamPage.crowdWithVisitors', { here, visitors: t('jamPage.crowdVisitors', { count: visiting }) }) : here;
   return (
     <div className="hidden shrink-0 items-center gap-1.5 md:flex" data-jam-crowd="">
       {total > 0 && (
         <button type="button" onClick={onOpen} title={summary} aria-label={summary}
           className="flex items-center rounded-full py-0.5 pr-0.5 pl-0.5 outline-none hover:opacity-85 focus-visible:ring-2 focus-visible:ring-violet-600/40" data-jam-crowd-faces="">
           {faces.slice(0, SHOWN).map((item, index) => <span key={item.key} className={index ? '-ml-2 flex' : 'flex'} style={{ zIndex: SHOWN - index }}>{item.face}</span>)}
-          {more > 0 && <span className={`${FACE} -ml-2 grid place-items-center bg-muted font-mono text-[10px] text-muted-foreground`} data-jam-crowd-more="">+{more}</span>}
+          {/* Above the last picture, so its "+" isn't hidden under it. */}
+          {more > 0 && <span className={`${FACE} relative -ml-2 grid place-items-center bg-muted font-mono text-[10px] text-muted-foreground`} style={{ zIndex: SHOWN + 1 }} data-jam-crowd-more="">+{more}</span>}
         </button>
       )}
       {/* Not modal, and the action waits for the menu to close: an item may open a dialog, which must not inherit the menu's lock on the page. */}

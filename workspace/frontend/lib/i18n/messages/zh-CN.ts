@@ -2868,6 +2868,8 @@ export const messages: Messages = {
     crowdSummary: '在这里的：{agents}，{people}',
     crowdAgents: { one: '{count} 个智能体', other: '{count} 个智能体' },
     crowdPeople: { one: '{count} 位成员', other: '{count} 位成员' },
+    crowdWithVisitors: '{here}。{visitors}提问或点赞',
+    crowdVisitors: { one: '{count} 位访客', other: '{count} 位访客' },
     crowdAdd: '邀请成员或添加智能体',
     ownerBadge: '所有者页面 · 请勿分享此链接',
     workLabel: '笔记和产物',
