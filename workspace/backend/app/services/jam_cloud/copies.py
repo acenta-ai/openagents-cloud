@@ -839,6 +839,47 @@ async def handle_message(db, workspace_id: str, event: dict, cloud_config) -> No
     _advance(db, copy)
 
 
+def payer_for_question(db, copy, event: dict) -> dict:
+    """Who pays for a visitor's question on a published jam (services/jam_ask), or a CopyError saying why nobody does."""
+    if not enabled() or copy.status != "ready":
+        raise CopyError(409, f"{copy.agent_name} can't be reached right now. Try again later.")
+    payer = payer_of(db, event)
+    payer = (account_free_payer(db, copy, payer) or payer) if payer is not None else free_payer(db, copy, event)
+    if payer is None:
+        had = _free_limit(db, copy, event)
+        used = f"You've used your {had} free questions. " if had > 0 else ""
+        raise CopyError(401, f"{used}Sign up or sign in to keep asking.")
+    return payer
+
+
+def start_question(db, workspace, copy, event: dict, payer: dict, text: str) -> Optional[JamCopyRun]:
+    """A run for a visitor's question: started now, or queued behind the one the copy is on."""
+    from app.services import jam_ask
+    run = JamCopyRun(copy_id=copy.id, workspace_id=copy.workspace_id, channel_name=copy.channel_name, kind="request",
+                     trigger_event_id=str(event["id"]), payer_user_id=payer["user_id"], payer_email=payer["email"],
+                     payer_name=payer["name"], state="waiting", job={"text": text[:50_000], "sender": payer["name"], "payer": payer})
+    db.add(run)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return None
+    busy = db.execute(select(func.count()).select_from(JamCopyRun).where(
+        JamCopyRun.copy_id == copy.id, JamCopyRun.state.in_(("starting", "queued", "running")))).scalar()
+    if busy:
+        jam_ask.say(db, copy, event["target"], "Waiting for the agent to finish another question…", message_type="status",
+                    metadata={"queue_id": run.id, "queued_message": text[:500]})
+        return run
+    _advance(db, copy)
+    return run
+
+
+def _room(db, run) -> Optional[str]:
+    """Where this run's messages go when it answers a visitor privately (services/jam_ask), else None."""
+    from app.services import jam_ask
+    return jam_ask.room_of(db, run)
+
+
 CANCELLED_BY_SENDER = "Cancelled by the person who asked."
 
 
@@ -915,6 +956,7 @@ def _start(db, copy: JamCopy, run: JamCopyRun) -> bool:
         db.commit()
         return False
     job = run.job or {}
+    room = _room(db, run)   # a visitor's question on a published jam: answered to them alone, and nothing it writes is kept
     bucket = storage.bucket()
     saved = db.get(JamWorkspaceVersion, (copy.id, copy.workspace_version)) if copy.workspace_version else None
     token = secrets.token_urlsafe(32)
@@ -937,12 +979,16 @@ def _start(db, copy: JamCopy, run: JamCopyRun) -> bool:
                    "thread": thread_context(db, copy, run.trigger_event_id) if run.kind == "request" else []},
         "callback": {"url": f"{config.PUBLIC_API_BASE.rstrip('/')}/v1/jam/copy-runs/{run.id}/events", "token": token},
     }
+    if room:
+        from app.services import jam_ask
+        payload["prompt"]["text"] = f"{payload['prompt']['text']}\n\n{jam_ask.READ_ONLY_RULE}"
+        payload["prompt"]["thread"] = payload["prompt"]["thread"] + jam_ask.history(db, copy, room, run.trigger_event_id)
     from app.services.jam_cloud import browser_tools
-    if run.kind == "request" and browser_tools.enabled():
+    if run.kind == "request" and browser_tools.enabled() and not room:
         # Tool servers the sandbox connects for this run only: the jam's shared browser.
         payload["tools"] = {"browser": {"url": browser_tools.url_for(run.id), "token": browser_tools.run_pass(run.id)}}
     from app.services.jam_cloud import jam_tools
-    if jam_tools.offered(db, workspace, run):
+    if not room and jam_tools.offered(db, workspace, run):
         # The owner is asking: the copy may change the jam's topics and details (jam_tools).
         payload.setdefault("tools", {})["jam"] = {"url": jam_tools.url_for(run.id), "token": jam_tools.run_pass(run.id)}
     try:
@@ -953,6 +999,9 @@ def _start(db, copy: JamCopy, run: JamCopyRun) -> bool:
         db.commit()
         if _is_live(run):
             logger.info("jam copy %s: scheduled post refused (%s)", copy.id, refused.code)
+        elif room:
+            from app.services import jam_ask
+            jam_ask.say(db, copy, room, _refusal_text(copy, run, refused, payer), message_type="status", metadata={"queue_id": run.id, "queue_status": "processed", "jam_refused": True})
         elif run.kind == "request":
             _notice(db, workspace, copy, _refusal_text(copy, run, refused, payer), notice="jam_copy_refused")
         else:
@@ -971,6 +1020,9 @@ def _start(db, copy: JamCopy, run: JamCopyRun) -> bool:
         db.commit()
         if _is_live(run):
             logger.info("jam copy %s: scheduled post could not start (%s)", copy.id, e)
+        elif room:
+            from app.services import jam_ask
+            jam_ask.say(db, copy, room, f"{copy.agent_name} can't be reached right now. Ask again in a moment.", message_type="status", metadata={"queue_id": run.id, "queue_status": "processed", "jam_refused": True})
         elif run.kind == "request":
             _notice(db, workspace, copy, f"{copy.agent_name} can't be reached right now. Your message was posted; ask again in a moment.")
         else:
@@ -1024,6 +1076,17 @@ async def on_event(db, run: JamCopyRun, body: dict) -> dict:
     if copy is None or workspace is None:
         return {"ok": True, "gone": True}
     kind = body.get("event")
+    room = _room(db, run)
+    if room and kind in ("started", "progress"):
+        from app.services import jam_ask
+        if kind == "started" and run.state in ("starting", "queued"):
+            run.state = "running"
+            db.commit()
+            jam_ask.say(db, copy, room, "Working on it…", message_type="status", metadata={"queue_id": run.id, "queue_status": "processed"})
+        elif kind == "progress" and run.state == "running":
+            for line in [str(l)[:400] for l in (body.get("lines") or []) if str(l).strip()][:20]:
+                jam_ask.say(db, copy, room, line, message_type="status", metadata={"jam_run": run.id})
+        return {"ok": True}
     if kind == "started":
         if run.state in ("starting", "queued"):
             run.state = "running"
@@ -1064,6 +1127,14 @@ async def on_event(db, run: JamCopyRun, body: dict) -> dict:
             report = {**report, "uploaded": False, "changed": [], "deleted": [], "note": "they carried a copy of what this agent was set up with"}
         if protected and protected.copied_in(output):
             blocked, output = True, guard.REFUSAL
+    if room:
+        # A visitor's question changes nothing on the page: whatever the run wrote is dropped.
+        if report.get("uploaded") and locked.workspace_key:
+            try:
+                storage.bucket().delete([locked.workspace_key])
+            except Exception:
+                logger.exception("jam cloud: could not delete the files of visitor run %s", locked.id)
+        report = {}
     saved = _record_workspace(db, copy, locked, report)
     quiet = bool((locked.job or {}).get("quiet"))   # read before _end clears the job
     _end(db, locked, status, BLOCKED if blocked else (result.get("error") or body.get("error")))
@@ -1088,7 +1159,12 @@ async def on_event(db, run: JamCopyRun, body: dict) -> dict:
         note = _closing_note(copy, locked, status, report, saved)
         text = "\n\n".join(part for part in (output, note) if part) or f"{copy.agent_name} had nothing to say."
         live = _is_live(locked)
-        if live and not (status == "done" and output):
+        if room:
+            from app.services import jam_ask
+            jam_ask.say(db, copy, room, text, metadata={
+                "jam_run": {"id": locked.id, "status": status, "seconds": result.get("seconds"),
+                            **(_free_view(db, locked) if (locked.payer_email or "").startswith(FREE) else {})}})
+        elif live and not (status == "done" and output):
             # A scheduled post that failed says nothing in public: its owner sees it on the schedule.
             logger.info("jam copy %s: scheduled post ended %s", copy.id, status)
         else:

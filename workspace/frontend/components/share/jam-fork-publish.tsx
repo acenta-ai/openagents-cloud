@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Copy, Flag, GitFork, Globe } from 'lucide-react';
+import { Check, ChevronDown, Copy, Flag, GitFork, Globe } from 'lucide-react';
 import { LiveSettingRow } from './jam-live';
 import { JamSafetyCheck } from './jam-safety-check';
 import { Button } from '@/components/ui/button';
@@ -132,7 +132,7 @@ export function ForkButton({ token, idToken, onSignUp, variant = 'outline', labe
  * server's limits sign-up comes first all the same); the message is kept, and back from sign-up it is sent without another click. On a host
  * without accounts the web app's page takes over, with the message in the address's fragment.
  */
-export function VisitorAskBox({ token, idToken, onSignUp, agent, authReady = true, startOpen = false, elsewhere, free = false }: {
+export function VisitorAskBox({ token, idToken, onSignUp, agent, authReady = true, startOpen = false, elsewhere, free = false, onAsk, waiting = false }: {
   token: string; idToken: string | null; onSignUp: () => void; agent: string; authReady?: boolean;
   /** The server makes a copy for someone with no account (it answers the free questions). Off: sign-up comes first. */
   free?: boolean;
@@ -140,6 +140,10 @@ export function VisitorAskBox({ token, idToken, onSignUp, agent, authReady = tru
   startOpen?: boolean;
   /** The page is shown on a host without accounts: the web app's page continues, with what was typed. */
   elsewhere?: (ask?: string) => void;
+  /** The jam's own agent answers on this page (lib/jam-ask): no copy is made. */
+  onAsk?: (ask: string) => Promise<void>;
+  /** A question of theirs is with the agent: the next one waits for the answer. */
+  waiting?: boolean;
 }) {
   const t = useT();
   const [text, setText] = useState('');
@@ -150,10 +154,10 @@ export function VisitorAskBox({ token, idToken, onSignUp, agent, authReady = tru
   const [resumed, setResumed] = useState(false);
   const forkNow = async (ask: string) => {
     setBusy(true); setError(null);
-    try { await forkAndGo(token, idToken, ask); } catch (e) {
+    try { if (onAsk) { await onAsk(ask); setText(''); setBusy(false); } else await forkAndGo(token, idToken, ask); } catch (e) {
       setBusy(false);
       // No account, and no copy to be had without one (switched off, or the limits): sign-up first, as before.
-      if (!idToken && e instanceof GuestThreadError && (e.status === 401 || e.status === 429)) { setDialogAsk(ask); setOpen(true); return; }
+      if (!onAsk && !idToken && e instanceof GuestThreadError && (e.status === 401 || e.status === 429)) { setDialogAsk(ask); setOpen(true); return; }
       setError(said(e, t('jamFork.failed')));
     }
   };
@@ -165,15 +169,15 @@ export function VisitorAskBox({ token, idToken, onSignUp, agent, authReady = tru
     const ask = takeAskFromAddress() ?? intent?.ask ?? null;
     if (ask) {
       setText(ask);
-      if (idToken || free) void forkNow(ask); else { setDialogAsk(ask); setOpen(true); }
-    } else if (startOpen || intent) setOpen(true);
+      if (onAsk || idToken || free) void forkNow(ask); else { setDialogAsk(ask); setOpen(true); }
+    } else if (!onAsk && (startOpen || intent)) setOpen(true);
   }, [token, authReady, resumed, startOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const send = () => {
     const ask = text.trim();
-    if (busy) return;
+    if (busy || waiting) return;
     if (elsewhere) { elsewhere(ask || undefined); return; }
-    if (!ask) { setDialogAsk(null); setOpen(true); return; }
-    if (idToken || free) void forkNow(ask); else { setDialogAsk(ask); setOpen(true); }
+    if (!ask) { if (!onAsk) { setDialogAsk(null); setOpen(true); } return; }
+    if (onAsk || idToken || free) void forkNow(ask); else { setDialogAsk(ask); setOpen(true); }
   };
   return (
     <div className="flex flex-col gap-1.5" data-jam-visitor-ask="">
@@ -182,13 +186,13 @@ export function VisitorAskBox({ token, idToken, onSignUp, agent, authReady = tru
           className="max-h-40 min-h-9 min-w-0 flex-1 resize-none overflow-x-hidden rounded-none border-0 bg-transparent px-2 py-1.5 text-[14.5px] shadow-none placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap focus-visible:ring-0 md:text-[14.5px] dark:bg-transparent"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} data-jam-visitor-input="" />
-        <Button size="sm" disabled={busy} onClick={send} className="h-auto min-h-9 self-stretch rounded-[4px] px-3.5 text-sm font-semibold" data-jam-visitor-send="">
-          {busy && <Spinner data-icon="inline-start" />}{t(busy ? 'jamFork.askForking' : 'jamFork.askPrivately')}
+        <Button size="sm" disabled={busy || waiting} onClick={send} className="h-auto min-h-9 self-stretch rounded-[4px] px-3.5 text-sm font-semibold" data-jam-visitor-send="">
+          {busy && <Spinner data-icon="inline-start" />}{t(onAsk ? 'jamFork.personSend' : busy ? 'jamFork.askForking' : 'jamFork.askPrivately')}
         </Button>
       </div>
       {error
         ? <p className="text-[12.5px] text-destructive" role="alert" data-jam-visitor-error="">{error}</p>
-        : <p className="text-[12.5px] text-muted-foreground" data-jam-visitor-note="">{t(free && authReady && !idToken && !elsewhere ? 'jamFork.readOnlyFree' : 'jamFork.readOnly', { agent })}</p>}
+        : <p className="text-[12.5px] text-muted-foreground" data-jam-visitor-note="">{t(onAsk ? (free && !idToken ? 'jamFork.privateBoxFree' : 'jamFork.privateBox') : free && authReady && !idToken && !elsewhere ? 'jamFork.readOnlyFree' : 'jamFork.readOnly', { agent })}</p>}
       <ForkDialog token={token} idToken={idToken} onSignUp={onSignUp} open={open} onOpenChange={setOpen} agent={agent} asking ask={dialogAsk} />
     </div>
   );
@@ -607,6 +611,149 @@ export function AnswerModeRow({ creds, mode, agentName, onChange }: {
           }} />
       </label>
       {error && <p role="alert" className="px-3 pb-2 text-xs text-destructive">{error}</p>}
+    </div>
+  );
+}
+
+/** Who a published jam is by, as the page's ask box shows them. */
+export interface AskPerson { name: string; avatarUrl?: string | null; bio?: string | null; profileUrl?: string | null }
+
+/** "Priya Raman" → "Priya": the name the ask box uses. A name without a space stays whole. */
+export function shortName(name: string): string {
+  const clean = name.trim();
+  return /\s/.test(clean) && /^[\x20-\x7e]+$/.test(clean) ? clean.split(/\s+/)[0] : clean;
+}
+
+/**
+ * A published jam leads with its owner and a way to ask their agent: who they are, an open box,
+ * questions to tap. `card` is the top of the page; `bar` stays at the bottom while they read.
+ * What is asked goes to the visitor's own copy, as with VisitorAskBox (which also picks up an
+ * ask after a sign-up; this one never does, so the two can be on the page together).
+ */
+export function PersonAsk({ token, idToken, onSignUp, agent, person, suggestions, layout, free = false, authReady = true, elsewhere, onAsk, folded = false, waiting = false }: {
+  token: string; idToken: string | null; onSignUp: () => void; agent: string; person: AskPerson; suggestions: string[];
+  layout: 'card' | 'bar' | 'side'; free?: boolean; authReady?: boolean; elsewhere?: (ask?: string) => void; onAsk?: (ask: string) => Promise<void>;
+  /** They have asked: the example questions fold away behind one line. */
+  folded?: boolean;
+  /** A question of theirs is with the agent. */
+  waiting?: boolean;
+}) {
+  const t = useT();
+  const [text, setText] = useState('');
+  const [open, setOpen] = useState(false);
+  const [dialogAsk, setDialogAsk] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [badPicture, setBadPicture] = useState(false);
+  const [examples, setExamples] = useState(false);
+  const name = shortName(person.name);
+  const ask = async (value: string) => {
+    const said_ = value.trim();
+    if (busy || waiting || !said_) return;
+    if (elsewhere) { elsewhere(said_); return; }
+    if (!onAsk && !idToken && !free) { setDialogAsk(said_); setOpen(true); return; }
+    setBusy(true); setError(null);
+    try { if (onAsk) { await onAsk(said_); setText(''); setExamples(false); setBusy(false); } else await forkAndGo(token, idToken, said_); } catch (e) {
+      setBusy(false);
+      if (!onAsk && !idToken && e instanceof GuestThreadError && (e.status === 401 || e.status === 429)) { setDialogAsk(said_); setOpen(true); return; }
+      setError(said(e, t('jamFork.failed')));
+    }
+  };
+  const picture = (size: string) => person.avatarUrl && !badPicture
+    // eslint-disable-next-line @next/next/no-img-element
+    ? <img src={person.avatarUrl} alt="" onError={() => setBadPicture(true)} className={cn('shrink-0 rounded-full object-cover', size)} />
+    : <span className={cn('grid shrink-0 place-items-center rounded-full bg-violet-600/15 font-semibold text-violet-800 dark:text-violet-200', size)} aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>;
+  const box = (rows: number) => (
+    <div className="flex min-w-0 flex-1 items-stretch gap-1.5 rounded-lg border bg-card p-1 focus-within:border-violet-700 dark:focus-within:border-violet-400">
+      <Textarea value={text} rows={rows} maxLength={4000} disabled={busy} placeholder={t('jamFork.personPlaceholder', { name })} aria-label={t('jamFork.personAsk', { name })}
+        className="max-h-40 min-h-9 min-w-0 flex-1 resize-none overflow-x-hidden rounded-none border-0 bg-transparent px-2 py-1.5 text-[15px] shadow-none placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap focus-visible:ring-0 md:text-[15px] dark:bg-transparent"
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void ask(text); } }} data-jam-person-input={layout} />
+      <Button size="sm" disabled={busy || waiting || !text.trim()} onClick={() => { void ask(text); }}
+        className="h-auto min-h-9 self-stretch rounded-md bg-violet-700 px-4 text-sm font-semibold text-white hover:bg-violet-800 dark:bg-violet-400 dark:text-violet-950 dark:hover:bg-violet-300" data-jam-person-send={layout}>
+        {busy && <Spinner data-icon="inline-start" />}{t(busy && !onAsk ? 'jamFork.askForking' : 'jamFork.personSend')}
+      </Button>
+    </div>
+  );
+  const chips = (wrap: boolean) => suggestions.length > 0 && (
+    <div className={cn('flex gap-1.5', wrap ? 'flex-wrap' : 'overflow-x-auto [scrollbar-width:none]')} data-jam-person-suggestions={layout}>
+      {suggestions.map((question) => (
+        <button key={question} type="button" disabled={busy || waiting} onClick={() => { void ask(question); }} data-jam-person-suggestion=""
+          className={cn('rounded-full border border-violet-600/35 bg-violet-600/[0.06] px-3 py-1.5 text-left text-[13px] text-violet-900 outline-none hover:bg-violet-600/15 focus-visible:ring-2 focus-visible:ring-violet-600/40 disabled:opacity-60 dark:text-violet-100', !wrap && 'shrink-0 whitespace-nowrap')}>
+          {question}
+        </button>
+      ))}
+    </div>
+  );
+  const dialog = <ForkDialog token={token} idToken={idToken} onSignUp={onSignUp} open={open} onOpenChange={setOpen} agent={agent} asking ask={dialogAsk} />;
+  // Once they have asked, the examples make room for the answers: one line opens them again.
+  const fold = folded && suggestions.length > 0 && (
+    <button type="button" aria-expanded={examples} onClick={() => setExamples((now) => !now)} data-jam-person-examples={examples ? 'open' : 'folded'}
+      className="flex items-center gap-1 rounded text-[13px] font-medium text-violet-800 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-violet-600/40 dark:text-violet-200">
+      {t('jamFork.personExamples')}<ChevronDown className={cn('size-3.5 transition-transform', examples && 'rotate-180')} aria-hidden="true" />
+    </button>
+  );
+  if (layout === 'bar') {
+    return (
+      <div className="flex min-w-0 flex-1 flex-col gap-2" data-jam-person-ask="bar">
+        <div className="flex min-w-0 items-center gap-2.5">
+          {picture('size-9')}
+          {box(1)}
+        </div>
+        {error && <p className="text-[12.5px] text-destructive" role="alert">{error}</p>}
+        {dialog}
+      </div>
+    );
+  }
+  if (layout === 'side') {
+    // Beside the work: who they are and what to ask. The box to type in is under the conversation.
+    return (
+      <section className="shrink-0 border-b bg-violet-600/[0.04] px-5 pt-5 pb-4" aria-label={t('jamFork.personAsk', { name })} data-jam-person-ask="side">
+        <div className="flex items-center gap-3.5">
+          {picture('size-[60px]')}
+          <div className="min-w-0 flex-1">
+            <p className="flex flex-wrap items-baseline gap-x-2.5">
+              <span className="font-heading text-[18px] font-semibold text-foreground">{person.name}</span>
+              {person.profileUrl && <a href={person.profileUrl} target="_blank" rel="noreferrer" className="text-[13px] text-violet-700 underline-offset-4 hover:underline dark:text-violet-300" data-jam-person-profile="">{t('jamFork.personProfile')}</a>}
+            </p>
+            {person.bio && <p className="mt-0.5 line-clamp-3 text-[13.5px] leading-snug text-muted-foreground">{person.bio}</p>}
+          </div>
+        </div>
+        {folded ? <div className="mt-3">{fold}{examples && <div className="mt-2">{chips(true)}</div>}</div> : (
+          <>
+            <h2 className="mt-4 mb-2 font-heading text-[16px] font-semibold text-foreground">{t('jamFork.personAsk', { name })}</h2>
+            {chips(true)}
+          </>
+        )}
+        {error && <p className="mt-2 text-[12.5px] text-destructive" role="alert">{error}</p>}
+        {!folded && <p className="mt-3 text-[12.5px] leading-relaxed text-muted-foreground" data-jam-person-label="">{t('jamFork.personLabel', { name })}</p>}
+        {dialog}
+      </section>
+    );
+  }
+  return (
+    <div className="mx-auto mb-4 w-full max-w-[1164px]">
+    <section className="w-full max-w-[940px] rounded-xl border border-violet-600/25 bg-[var(--jam-paper,var(--card))] p-5 shadow-[0_1px_0_rgba(0,0,0,0.12)] sm:p-6" aria-label={t('jamFork.personAsk', { name })} data-jam-person-ask="card">
+      <div className="flex items-center gap-4">
+        {picture('size-16 sm:size-[72px]')}
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-baseline gap-x-2.5">
+            <span className="font-heading text-[19px] font-semibold text-foreground">{person.name}</span>
+            {person.profileUrl && <a href={person.profileUrl} target="_blank" rel="noreferrer" className="text-[13px] text-violet-700 underline-offset-4 hover:underline dark:text-violet-300" data-jam-person-profile="">{t('jamFork.personProfile')}</a>}
+          </p>
+          {person.bio && <p className="mt-0.5 line-clamp-2 text-[14px] leading-snug text-muted-foreground">{person.bio}</p>}
+        </div>
+      </div>
+      {/* Once they have asked, the box that stays under the page is the one to type in. */}
+      {!folded && <h2 className="mt-5 mb-2 font-heading text-[17px] font-semibold text-foreground">{t('jamFork.personAsk', { name })}</h2>}
+      {!folded && box(2)}
+      <div className="mt-3">{folded ? <>{fold}{examples && <div className="mt-2">{chips(true)}</div>}</> : chips(true)}</div>
+      {error && <p className="mt-2 text-[12.5px] text-destructive" role="alert">{error}</p>}
+      <p className="mt-3 text-[12.5px] leading-relaxed text-muted-foreground" data-jam-person-label="">
+        {t('jamFork.personLabel', { name })}{' '}{free && authReady && !idToken ? t('jamFork.personFree', { name }) : t('jamFork.personPrivate', { name })}
+      </p>
+      {dialog}
+    </section>
     </div>
   );
 }
