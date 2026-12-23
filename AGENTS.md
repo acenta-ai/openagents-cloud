@@ -71,11 +71,20 @@ its own database and runs its migrations by itself; see `workspace/AGENTS.md`.
 - **No branch rule protects `main` or `release`** (not available on this plan). Do not push to either directly: use a
   PR or the sync workflow for `main`, and the release workflow for `release`.
 
-## Not moved yet
+## Releasing a launcher installer
 
-- Launcher installers (`desktop-build.yml`, tags `launcher-v*` / `desktop-v*`): the build must come from this repo,
-  but installed apps update from the **public** repo's release page, so installers must still be published there.
-  Not set up yet; ask before tagging.
+1. Pull open source and release as usual, so `release` holds what the installer should contain.
+2. Tag a commit on `release`: `launcher-vX.Y.Z` (the version in `packages/launcher/package.json`, with its release
+   notes in `packages/launcher/changelog`). The push starts `desktop-build.yml` here.
+3. The job builds and signs for macOS, Windows and Linux, uploads everything to the download storage
+   (`dl.openagents.org/launcher/<tag>/`, and `launcher/stable/`, which installed apps update from), then pushes the
+   same tag to the public repo on the newest `develop` commit this build contains (secret `PUBLIC_RELEASE_SSH_KEY`).
+4. The public repo's `installer-release.yml` creates the GitHub Release from those files; the website's download
+   button reads the newest release there. If step 3 uploaded but could not push the tag, run that workflow by hand
+   with the tag.
+
+Windows signing pauses for a manual approval in the SignPath portal. A macOS build costs ten times its minutes on
+this private repo, so don't tag test releases; use a manual run of `desktop-build.yml` (it publishes nothing).
 
 ## Repo conventions
 
