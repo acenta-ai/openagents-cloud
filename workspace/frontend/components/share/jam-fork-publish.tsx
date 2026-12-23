@@ -726,7 +726,6 @@ export function PersonAsk({ token, idToken, onSignUp, agent, person, suggestions
           </>
         )}
         {error && <p className="mt-2 text-[12.5px] text-destructive" role="alert">{error}</p>}
-        {!folded && <p className="mt-3 text-[12.5px] leading-relaxed text-muted-foreground" data-jam-person-label="">{t('jamFork.personLabel', { name })}</p>}
         {dialog}
       </section>
     );
@@ -749,9 +748,6 @@ export function PersonAsk({ token, idToken, onSignUp, agent, person, suggestions
       {!folded && box(2)}
       <div className="mt-3">{folded ? <>{fold}{examples && <div className="mt-2">{chips(true)}</div>}</> : chips(true)}</div>
       {error && <p className="mt-2 text-[12.5px] text-destructive" role="alert">{error}</p>}
-      <p className="mt-3 text-[12.5px] leading-relaxed text-muted-foreground" data-jam-person-label="">
-        {t('jamFork.personLabel', { name })}{' '}{free && authReady && !idToken ? t('jamFork.personFree', { name }) : t('jamFork.personPrivate', { name })}
-      </p>
       {dialog}
     </section>
     </div>
