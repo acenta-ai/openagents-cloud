@@ -1255,7 +1255,7 @@ function AgentStatusBanner({ agent, ownerName, isOwner, canPost, publicReadOnly 
     : !agent.online ? t('guestThread.offlineNotice', params) : agent.acceptsGuests === false ? t('guestThread.noGuestRuns', params) : t('guestThread.runsOn', params);
   // An owner with no account (a jam made, or forked, without signing in) still has free questions: that is what a message does.
   const notice = none ? null : isOwner && !(free && free.left > 0 && guestsCanPost && !asksOff && !needsApproval)
-    ? (!guestsCanPost ? t('shareJam.ownerReadOnlyNotice') : asksOff ? t('shareJam.ownerAgentOffNotice', params) : needsApproval ? t('shareJam.ownerApprovalNotice') : t('shareJam.ownerNotice'))
+    ? (!guestsCanPost ? t('shareJam.ownerReadOnlyNotice') : asksOff ? t('shareJam.ownerAgentOffNotice', params) : needsApproval ? t('shareJam.ownerApprovalNotice') : null)
     : publicReadOnly ? t('jamFork.publicNotice') : !canPost ? null : asksOff ? t('guestThread.agentOffNotice', params) : needsApproval ? t('guestThread.approvalNotice', params)
     : free ? (free.left > 0 ? t(free.left === 1 ? 'jamPage.freeOne' : 'jamPage.freeLeft', { count: free.left }) : t('jamPage.freeSpent')) : t('guestThread.guestNotice');
   // On a phone the rule for guests' requests (it changes what a message does) wins the one line.
