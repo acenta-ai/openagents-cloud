@@ -242,6 +242,37 @@ def fork_setting(body: Toggle, network: str = Query(...), db: Session = Depends(
         return _fail(e)
 
 
+class AskExamples(BaseModel):
+    questions: list = []
+
+
+@router.put("/ask-examples")
+def set_ask_examples(body: AskExamples, network: str = Query(...), db: Session = Depends(get_db), x_workspace_token: Optional[str] = Header(None),
+                     authorization: Optional[str] = Header(None)):
+    """The owner sets the example questions on the published page; an empty list goes back to the written ones."""
+    from app.services import jam_examples
+    try:
+        workspace, _ = _owned_jam(db, network, x_workspace_token, authorization)
+        return _ok(jam_examples.set_custom(db, workspace, body.questions))
+    except svc.LinkError as e:
+        return _fail(e)
+
+
+@router.post("/ask-examples/write")
+def write_ask_examples(network: str = Query(...), db: Session = Depends(get_db), x_workspace_token: Optional[str] = Header(None),
+                       authorization: Optional[str] = Header(None)):
+    """The owner has new example questions written from what the jam shows now."""
+    from app.services import jam_examples
+    try:
+        workspace, channel = _owned_jam(db, network, x_workspace_token, authorization)
+        workspace_id = str(workspace.id)
+        jam_examples.write(db, workspace, channel)
+        from app.models import Workspace
+        return _ok(jam_examples.owner_view(db.get(Workspace, workspace_id)))
+    except svc.LinkError as e:
+        return _fail(e)
+
+
 class ResponseMode(BaseModel):
     mode: str   # proactive (answers every question) | passive (only an @mention)
 

@@ -50,6 +50,7 @@ env:
     workspace/frontend/app/auth/bridge/page.tsx
     workspace/backend/app/services/jam_show.py
     workspace/backend/app/services/jam_ask.py
+    workspace/backend/app/services/jam_examples.py
     workspace/frontend/lib/jam-ask.ts
     workspace/backend/app/routers/jam_show.py
     workspace/backend/app/services/jam_translate.py

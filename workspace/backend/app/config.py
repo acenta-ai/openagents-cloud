@@ -237,6 +237,12 @@ class Config:
     # A jam's notes in the reader's language (hosted; services/jam_translate): an OpenAI-compatible
     # endpoint for the translation. Unset, it uses the guardrail's endpoint above; with neither,
     # notes are shown as written. JAM_TRANSLATE=false switches it off.
+    # Example questions on a published jam (services/jam_examples), written by a model from the jam's
+    # public text. Unset, the model is the gateway's "auto" with the Yumi key. JAM_ASK_EXAMPLES=false: none are written.
+    JAM_ASK_EXAMPLES: bool = os.environ.get("JAM_ASK_EXAMPLES", "true").lower() in ("true", "1", "yes")
+    JAM_ASK_EXAMPLES_BASE_URL: str = os.environ.get("JAM_ASK_EXAMPLES_BASE_URL", "").strip()
+    JAM_ASK_EXAMPLES_API_KEY: str = os.environ.get("JAM_ASK_EXAMPLES_API_KEY", "").strip()
+    JAM_ASK_EXAMPLES_MODEL: str = os.environ.get("JAM_ASK_EXAMPLES_MODEL", "auto").strip()
     JAM_TRANSLATE: bool = os.environ.get("JAM_TRANSLATE", "true").lower() in ("true", "1", "yes")
     JAM_TRANSLATE_BASE_URL: str = os.environ.get("JAM_TRANSLATE_BASE_URL", "").strip()
     JAM_TRANSLATE_API_KEY: str = os.environ.get("JAM_TRANSLATE_API_KEY", "").strip()

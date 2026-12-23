@@ -63,6 +63,14 @@ def _public_ask(db, workspace, channel) -> bool:
     return jam_ask.available(db, workspace, channel)
 
 
+def _examples(workspace, channel) -> list:
+    from app.services import jam_examples
+    if not is_published(workspace):
+        return []
+    jam_examples.write_later(workspace, channel)   # a published jam with none yet: written in the background
+    return jam_examples.shown(workspace)
+
+
 def guest_view(db, workspace, channel) -> dict:
     """What a guest's page needs: is it public, may it be forked, was it forked from somewhere."""
     share = _share(workspace)
@@ -73,6 +81,8 @@ def guest_view(db, workspace, channel) -> dict:
             "freeFork": guest_forks_on(),
             # A visitor asks the jam's own agent on this page and is answered there, privately (services/jam_ask).
             "publicAsk": _public_ask(db, workspace, channel),
+            # Questions to tap there: the owner's own, else ones written for the jam (services/jam_examples).
+            "askExamples": _examples(workspace, channel),
             "forkedFrom": {"title": origin.get("title"), "owner": origin.get("owner")} if origin else None,
             # A published jam's own address (/<owner>/<name> on the Jam host), and its owner's profile.
             **({"publicUrl": public["publicUrl"], "ownerProfileUrl": public.get("ownerProfileUrl")} if public else {}),
@@ -117,8 +127,15 @@ def owner_view(db, workspace, channel) -> dict:
             "cover": _cover(db, workspace, channel),
             # Scheduled posts as the owner set them (services/jam_live); None when never set.
             "live": _live(db, workspace, channel),
+            # The example questions on the published page ({"questions", "custom", "generated", "canWrite"}).
+            "askExamples": _owner_examples(workspace),
             # While published: {"publicUrl", "publicName", "ownerKey", "hasHandle"} (services/jam_public).
             **_public_state(db, workspace, channel)}
+
+
+def _owner_examples(workspace) -> dict:
+    from app.services import jam_examples
+    return jam_examples.owner_view(workspace)
 
 
 def _cover(db, workspace, channel) -> Optional[str]:
@@ -210,6 +227,9 @@ def set_published(db, workspace, channel, on: bool, ignore=()) -> dict:
     from app.services import jam_public
     jam_public.sync(db, workspace, channel, on)
     db.commit()
+    if on:
+        from app.services import jam_examples
+        jam_examples.write_later(workspace, channel)   # the questions a visitor can tap, written from what is now public
     return owner_view(db, workspace, channel)
 
 
