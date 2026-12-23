@@ -77,18 +77,15 @@ its own database and runs its migrations by itself; see `workspace/AGENTS.md`.
 
 ## Releasing a launcher installer
 
-1. Pull open source and release as usual, so `release` holds what the installer should contain.
-2. Tag a commit on `release`: `launcher-vX.Y.Z` (the version in `packages/launcher/package.json`, with its release
-   notes in `packages/launcher/changelog`). The push starts `desktop-build.yml` here.
-3. The job builds and signs for macOS, Windows and Linux, uploads everything to the download storage
-   (`dl.openagents.org/launcher/<tag>/`, and `launcher/stable/`, which installed apps update from), then pushes the
-   same tag to the public repo on the newest `develop` commit this build contains (secret `PUBLIC_RELEASE_SSH_KEY`).
-4. The public repo's `installer-release.yml` creates the GitHub Release from those files; the website's download
-   button reads the newest release there. If step 3 uploaded but could not push the tag, run that workflow by hand
-   with the tag.
+Installers are built, signed and published by the **public** repo (`openagents-org/openagents`, tag `launcher-vX.Y.Z`
+on `develop`), not here. A tagged build there packs the hosted Workspace front end that this repo last published to
+the bundle feed (`workspace-bundle-publish.yml`, on a release that changed `workspace/frontend`). So:
 
-Windows signing pauses for a manual approval in the SignPath portal. Don't tag test releases; use a manual run of
-`desktop-build.yml` (it publishes nothing).
+1. Pull open source and release here as usual; check that the bundle publish ran if the front end changed.
+2. Tag in the public repo.
+
+Don't push `launcher-v*` tags here. `desktop-build.yml` in this repo is manual-only, for test builds from this
+repo's source; it publishes nothing.
 
 ## Repo conventions
 

@@ -7,14 +7,28 @@ on:
         description: "Sign Windows EXE/MSI via SignPath (Foundation OSS production cert)"
         type: boolean
         default: false
-  push:
-    tags:
-      - 'launcher-v*'
-      - 'desktop-v*'
+      hosted_frontend:
+        description: "Pack the hosted Workspace front end (as release installers do) instead of building this repository's own"
+        type: boolean
+        default: false
+  # No tag trigger in this repository: release installers are built, signed and
+  # published by the public repository (openagents-org/openagents), which packs
+  # the hosted front end this repository publishes to the bundle feed. A manual
+  # run here builds installers from this repository's source as artifacts, for
+  # testing; its release job never runs.
 
 permissions:
-  contents: read
+  contents: write
   actions: read   # lets the SignPath connector read the job and download the artifact
+
+env:
+  # Which Workspace front end the installer ships (packages/launcher/scripts/build-workspace.mjs).
+  # A release tag packs the hosted one: the build the hosted repository
+  # (acenta-ai/openagents-cloud) last published to the feed installed launchers
+  # update from, accepted only when its signature verifies against the keys the
+  # launcher is compiled with. Release the hosted front end first, then tag.
+  # A manual run builds this repository's own unless asked otherwise.
+  OPENAGENTS_WORKSPACE_BUNDLE: ${{ inputs.hosted_frontend && 'hosted' || 'source' }}
 
 jobs:
   # Fails a launcher-v* tag whose version has no release notes, or whose notes
@@ -785,12 +799,23 @@ jobs:
           print(f"OK: {checked} local installer(s) match their latest*.yml sha512/size, {maps} blockmap(s) match their installer.")
           PY
 
-      - name: Upload release assets to Cloudflare R2
-        # Required: this is where the release lives. launcher/<tag>/ holds every
-        # asset plus release-files.json (name, size, sha256 of each), which the
-        # public repository's installer-release.yml reads to create the GitHub
-        # Release. launcher/stable/ is the channel the in-app updater
-        # (electron-updater generic provider) points at.
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "OpenAgents ${{ github.ref_name }}"
+          draft: false
+          prerelease: false
+          files: artifacts/*
+          generate_release_notes: true
+
+      - name: Mirror release assets to Cloudflare R2
+        # Best-effort CDN mirror. GitHub Releases stays canonical; the website's
+        # /api/download/launcher/[platform] route HEAD-checks the mirror and
+        # falls back to the GitHub asset if it's missing, so a skip/failure here
+        # never breaks downloads. Also syncs the "stable" channel dir that the
+        # in-app updater (electron-updater generic provider) points at.
+        # Runs only when the R2 secrets are configured.
+        continue-on-error: true
         env:
           R2_S3_ENDPOINT: ${{ secrets.R2_S3_ENDPOINT }}
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
@@ -801,29 +826,14 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${AWS_ACCESS_KEY_ID:-}" ] || [ -z "${R2_S3_ENDPOINT:-}" ] || [ -z "${R2_BUCKET:-}" ]; then
-            echo "::error::R2 secrets not set — nowhere to publish the installers."
-            exit 1
+            echo "::notice::R2 secrets not set — skipping mirror (downloads will use GitHub)."
+            exit 0
           fi
           # aws CLI is preinstalled on ubuntu-latest runners. R2 is S3-compatible.
           # Mirror every release asset (installers + latest*.yml + blockmaps) under
           # launcher/<tag>/ so the download route can address them by tag+filename.
           aws s3 cp artifacts/ "s3://${R2_BUCKET}/launcher/${GH_TAG}/" \
             --recursive --no-progress --endpoint-url "$R2_S3_ENDPOINT"
-          # The list goes up after the files it names, so the public job never
-          # reads a list whose files are not there yet.
-          python3 - <<'PY'
-          import hashlib, json, os
-          files = []
-          for name in sorted(os.listdir("artifacts")):
-              data = open(os.path.join("artifacts", name), "rb").read()
-              files.append({"name": name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()})
-          os.makedirs("handover", exist_ok=True)
-          json.dump({"tag": os.environ["GH_TAG"], "commit": os.environ["GITHUB_SHA"], "files": files},
-                    open("handover/release-files.json", "w"), indent=1)
-          print(f"release-files.json lists {len(files)} file(s)")
-          PY
-          aws s3 cp handover/release-files.json "s3://${R2_BUCKET}/launcher/${GH_TAG}/release-files.json" \
-            --no-progress --cache-control "no-cache" --endpoint-url "$R2_S3_ENDPOINT"
           echo "Mirrored $(ls artifacts | wc -l) file(s) to s3://${R2_BUCKET}/launcher/${GH_TAG}/"
           # Update the "stable" channel dir the in-app updater reads
           # (electron-updater generic provider url = .../launcher/stable). --delete
@@ -895,41 +905,124 @@ jobs:
           print(f"Purged {len(urls)} URL(s) under {base}")
           PY
 
-      - name: Checkout (to find the open-source commit this build contains)
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          path: src
-
-      - name: Push the tag to the public repository
-        # The GitHub Release page is public (the website's download button and
-        # the app's fallback links read it), so it is created there, by that
-        # repository's installer-release.yml, from the files uploaded above.
-        # This only pushes the tag that starts it, with a deploy key of that
-        # repository (no account token). The tag goes on the newest develop commit this build
-        # contains: an open-source commit, never one of this repository's.
+      - name: Verify published release assets match update metadata (post-upload)
+        # The actual bug behind "sha512 checksum mismatch" we hit on win-x64
+        # v0.8.8: the .exe upload to the Release was TRUNCATED (114046048 bytes
+        # on GitHub vs 114509934 in latest.yml), so every client's hash check
+        # failed. A pre-upload check can't see that — verify the PUBLISHED bytes
+        # by downloading each file referenced by latest*.yml back from the
+        # Release and asserting size + sha512. Fails the job loudly (the release
+        # is already public, so re-run / re-publish to fix) on any mismatch.
         env:
-          PUBLIC_RELEASE_SSH_KEY: ${{ secrets.PUBLIC_RELEASE_SSH_KEY }}
           GH_TAG: ${{ github.ref_name }}
-          PUBLIC_REPO: openagents-org/openagents
-        working-directory: src
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          if [ -z "${PUBLIC_RELEASE_SSH_KEY:-}" ]; then
-            echo "::error::PUBLIC_RELEASE_SSH_KEY is not set — the installers are uploaded, but the release page was not created. Run installer-release.yml in ${PUBLIC_REPO} by hand with tag ${GH_TAG}."
-            exit 1
-          fi
-          git fetch --quiet "https://github.com/${PUBLIC_REPO}.git" develop
-          sha=$(git merge-base HEAD FETCH_HEAD)
-          git merge-base --is-ancestor "$sha" FETCH_HEAD
-          if ! git cat-file -e "${sha}:.github/workflows/installer-release.yml" 2>/dev/null; then
-            echo "::error::develop commit ${sha} predates installer-release.yml — pull open source into this repository first."
-            exit 1
-          fi
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$PUBLIC_RELEASE_SSH_KEY" > ~/.ssh/public_release && chmod 600 ~/.ssh/public_release
-          ssh-keyscan -t ed25519,rsa github.com >> ~/.ssh/known_hosts 2>/dev/null
-          export GIT_SSH_COMMAND="ssh -i ~/.ssh/public_release -o IdentitiesOnly=yes"
-          git push "git@github.com:${PUBLIC_REPO}.git" "${sha}:refs/tags/${GH_TAG}"
-          rm -f ~/.ssh/public_release
-          echo "Pushed ${GH_TAG} -> ${PUBLIC_REPO}@${sha}; its installer-release.yml publishes the release page."
+          pip install --quiet pyyaml
+          python3 - <<'PY'
+          import base64, glob, gzip, hashlib, json, os, sys, time, urllib.request, yaml, zlib
+          tag, repo = os.environ["GH_TAG"], os.environ["GH_REPO"]
+          base = f"https://github.com/{repo}/releases/download/{tag}"
+          def fetch(url):
+              last = None
+              for attempt in range(4):
+                  try:
+                      with urllib.request.urlopen(url, timeout=120) as r:
+                          return r.read()
+                  except Exception as e:  # noqa: BLE001
+                      last = e
+                      time.sleep(5 * (attempt + 1))
+              raise last
+          errors, checked, maps = [], 0, 0
+          # Two shapes of blockmap, as in the pre-upload check: a sidecar
+          # .blockmap file for the mac zips and the NSIS installer, and one
+          # appended to the AppImage itself, located through blockMapSize.
+          def chunks_error(entry, data, end):
+              """None when entry's chunks index exactly data[:end]."""
+              try:
+                  sizes, sums, off = entry["sizes"], entry["checksums"], entry["offset"]
+              except Exception as e:  # noqa: BLE001
+                  return f"unreadable ({e})"
+              if len(sizes) != len(sums):
+                  return f"{len(sizes)} chunk sizes but {len(sums)} checksums"
+              for size, want in zip(sizes, sums):
+                  # blake2b-18, as written by app-builder-lib's chunker.
+                  got = hashlib.blake2b(data[off:off + size], digest_size=18).digest()
+                  if base64.b64encode(got).decode() != want:
+                      return f"chunk at byte {off} differs — indexes a different build"
+                  off += size
+              if off != end:
+                  return f"indexes {off} bytes, should index {end}"
+              return None
+          def sidecar_error(raw, data):
+              """None when a .blockmap file indexes exactly these bytes."""
+              try:
+                  entry = json.loads(gzip.decompress(raw))["files"][0]
+              except Exception as e:  # noqa: BLE001
+                  return f"unreadable ({e})"
+              return chunks_error(entry, data, len(data))
+          def embedded_error(data, size):
+              """None when the blockmap appended to the artifact indexes the bytes before it.
+
+              app-builder-lib appends the deflate-raw blockmap followed by its length
+              as four big-endian bytes; the client range-requests that tail using
+              blockMapSize from the yml, so the two lengths have to agree.
+              """
+              if not size:
+                  return "no blockMapSize in latest*.yml — every update would be a full download"
+              if len(data) < size + 4:
+                  return f"file is {len(data)} bytes, too short to hold a {size}-byte blockmap"
+              trailer = int.from_bytes(data[-4:], "big")
+              if trailer != size:
+                  return f"trailer says {trailer} bytes, yml blockMapSize says {size}"
+              try:
+                  entry = json.loads(zlib.decompress(data[-(size + 4):-4], -zlib.MAX_WBITS))["files"][0]
+              except Exception as e:  # noqa: BLE001
+                  return f"unreadable ({e})"
+              return chunks_error(entry, data, len(data) - size - 4)
+          for y in sorted(glob.glob("artifacts/latest*.yml")):
+              doc = yaml.safe_load(open(y))
+              for f in doc.get("files", []):
+                  url = f.get("url")
+                  if not url:
+                      continue
+                  data = fetch(f"{base}/{url}")
+                  got_size, got_sha = len(data), base64.b64encode(hashlib.sha512(data).digest()).decode()
+                  checked += 1
+                  if f.get("size") is not None and got_size != f["size"]:
+                      errors.append(f"{os.path.basename(y)} :: {url}: published size {got_size} != yml {f['size']}")
+                  if f.get("sha512") and got_sha != f["sha512"]:
+                      errors.append(f"{os.path.basename(y)} :: {url}: published sha512 mismatch (asset != yml)")
+                  # An embedded blockmap travels inside the asset just checked,
+                  # so it needs no second download — only the tail of the bytes
+                  # already in hand.
+                  if url.endswith(".AppImage"):
+                      bad = embedded_error(data, f.get("blockMapSize"))
+                      if bad:
+                          errors.append(f"{os.path.basename(y)} :: {url}: embedded blockmap: {bad}")
+                      else:
+                          maps += 1
+                      continue
+                  # Sidecar blockmaps are published alongside, but not described
+                  # by, latest*.yml — so check the bytes clients will
+                  # range-request against. The pre-upload step already proved one
+                  # exists for every file that needs one.
+                  if not os.path.exists(os.path.join("artifacts", url + ".blockmap")):
+                      continue
+                  try:
+                      raw = fetch(f"{base}/{url}.blockmap")
+                  except Exception as e:  # noqa: BLE001
+                      errors.append(f"{os.path.basename(y)} :: {url}.blockmap: not published ({e})")
+                      continue
+                  bad = sidecar_error(raw, data)
+                  if bad:
+                      errors.append(f"{os.path.basename(y)} :: {url}.blockmap: {bad}")
+                  else:
+                      maps += 1
+          if errors:
+              print("::error::Published asset/metadata mismatch — clients will get 'sha512 checksum mismatch'. Re-publish this release:")
+              for e in errors:
+                  print("::error::  " + e)
+              sys.exit(1)
+          print(f"OK: {checked} published asset(s) match their latest*.yml sha512/size, {maps} blockmap(s) match their asset.")
+          PY
