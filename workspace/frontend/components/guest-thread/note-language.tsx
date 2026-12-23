@@ -5,9 +5,11 @@ import { Languages } from 'lucide-react';
 
 import { Spinner } from '@/components/ui/spinner';
 import { useT } from '@/lib/i18n';
+import { useSuggestLocale } from '@/lib/i18n/i18n-context';
+import { matchLocale } from '@/lib/i18n/locales';
 import type { JamTopicSummary } from '@/lib/guest-thread';
 import {
-  NOTE_LANGUAGES, inReaderLanguage, offersTranslation, readerLanguage, saveChoice, savedChoice, translatedCount,
+  NOTE_LANGUAGES, inReaderLanguage, interfaceLanguage, offersTranslation, readerLanguage, readsWritten, saveChoice, savedChoice, translatedCount,
   type NoteTranslation,
 } from '@/lib/jam-note-language';
 import type { ShareResourceSource } from '@/lib/share-resources';
@@ -24,12 +26,16 @@ type State = 'original' | 'loading' | 'translated' | 'failed';
  */
 export function useNoteLanguage(source: ShareResourceSource | null | undefined, written: JamTopicSummary[]): { topics: JamTopicSummary[]; line: ReactNode } {
   const t = useT();
+  const suggestLocale = useSuggestLocale();
   // The browser's language is read after the first render, so the server's page and the browser's agree.
   const [reader, setReader] = useState<string | null>(null);
+  const [preferred, setPreferred] = useState<readonly string[]>([]);
   const [choice, setChoice] = useState<'translated' | 'original' | null>(null);
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    setReader(readerLanguage(navigator.languages?.length ? navigator.languages : [navigator.language]));
+    const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
+    setPreferred(languages);
+    setReader(readerLanguage(languages));
     setChoice(savedChoice(window.localStorage));
     setReady(true);
   }, []);
@@ -40,7 +46,12 @@ export function useNoteLanguage(source: ShareResourceSource | null | undefined, 
   const [translation, setTranslation] = useState<NoteTranslation | null>(null);
   const [state, setState] = useState<State>('original');
   const [off, setOff] = useState(false);
-  const want = offered && !off && choice !== 'original';
+  // A reader who lists the notes' language anywhere gets them as written; the translation is an offer.
+  const reads = useMemo(() => readsWritten(written, preferred), [written, preferred]);
+  const want = offered && !off && (choice ? choice === 'translated' : !reads);
+  // The page's own labels follow, unless the reader chose a language themselves.
+  const labels = useMemo(() => { const tag = interfaceLanguage(written, preferred); return tag ? matchLocale(tag) : null; }, [written, preferred]);
+  useEffect(() => { if (labels) suggestLocale(labels); }, [labels, suggestLocale]);
   const [attempt, setAttempt] = useState(0);
   const tries = useRef(0);
   const sourceKey = source?.key;
