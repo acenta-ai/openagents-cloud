@@ -1,10 +1,13 @@
 'use client';
 
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AddAgentDialog } from '@/components/guest-thread/add-agent-dialog';
 import { ConnectAgentDialog } from '@/components/guest-thread/connect-agent-dialog';
 import { SaveCard } from '@/components/share/owner-panel';
-import { ForkButton, ReportLink, VisitorAskBox } from '@/components/share/jam-fork-publish';
+import { ForkButton, PersonAsk, ReportLink, VisitorAskBox, shortName, type AskPerson } from '@/components/share/jam-fork-publish';
+import { generalQuestions } from '@/lib/jam-example-questions';
+import { PrivateAnswers, usePrivateAsk } from '@/components/share/jam-private-answers';
+import { getApiBaseUrl } from '@/lib/api-base';
 import { JamSocialBar } from '@/components/share/jam-social';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { useT } from '@/lib/i18n';
@@ -65,6 +68,20 @@ export function SharedThread({ token, preview = false, appUrl, forkNow = false }
   const [addAgentOpen, setAddAgentOpen] = useState(false);
   const [connectOpen, setConnectOpen] = useState(false);
   const [savedNow, setSavedNow] = useState(false);
+  // A published jam's own agent answers visitors on the page; where it doesn't (switched off, agent not ready), asking forks as before.
+  const askHere = !!thread.info?.published && !!thread.info?.publicAsk;
+  const priv = usePrivateAsk(token, idToken, askHere);
+  // The owner of a published jam, as their profile page has them (name, picture, the line under the name).
+  const ownerProfileUrl = thread.info?.published ? thread.info.ownerProfileUrl ?? null : null;
+  const [profile, setProfile] = useState<{ displayName?: string; bio?: string; avatarUrl?: string } | null>(null);
+  useEffect(() => {
+    const handle = ownerProfileUrl ? /\/u\/([^/?#]+)/.exec(ownerProfileUrl)?.[1] : null;
+    if (!handle) { setProfile(null); return; }
+    let gone = false;
+    fetch(`${getApiBaseUrl()}/v1/profiles/${handle}`).then((reply) => (reply.ok ? reply.json() : null))
+      .then((body) => { if (!gone && body?.code === 0 && body.data) setProfile(body.data); }).catch(() => { /* the card shows the name alone */ });
+    return () => { gone = true; };
+  }, [ownerProfileUrl]);
 
   if (thread.status !== 'ready' || !thread.info) {
     return (
@@ -131,13 +148,19 @@ export function SharedThread({ token, preview = false, appUrl, forkNow = false }
       )}
       headerPrimary={preview ? undefined : info.canFork ? forkButton : <ContinueInWorkspace token={token} />}
       composerReplacement={readOnly ? (info.canFork ? (
-        <VisitorAskBox token={token} idToken={idToken} onSignUp={signUp} agent={agentName} authReady={!loading} startOpen={forkNow} free={!!info.freeFork}
-          elsewhere={elsewhere ? (ask?: string) => toApp(true, ask) : undefined} />
+        <VisitorAskBox token={token} idToken={idToken} onSignUp={signUp} agent={info.owner.named !== false ? t('jamFork.personAgent', { name: shortName(profile?.displayName || info.owner.name) }) : agentName} authReady={!loading} startOpen={forkNow} free={askHere || !!info.freeFork} onAsk={askHere ? priv.ask : undefined} waiting={priv.busy}
+          elsewhere={elsewhere && !askHere ? (ask?: string) => toApp(true, ask) : undefined} />
       ) : (
         <Alert role="note" className="bg-muted/40" data-jam-read-only="">
           <AlertDescription>{t('jamFork.readOnlyNoFork')}</AlertDescription>
         </Alert>
       )) : undefined}
+      visitorAsk={readOnly && info.canFork && info.owner.named !== false ? (layout, noteTitles) => {
+        const person: AskPerson = { name: profile?.displayName || info.owner.name, avatarUrl: profile?.avatarUrl || info.avatars?.owner || null, bio: profile?.bio || null, profileUrl: info.ownerProfileUrl ?? null };
+        return <PersonAsk layout={layout} token={token} idToken={idToken} onSignUp={signUp} agent={agentName} authReady={!loading} free={askHere || !!info.freeFork} folded={priv.asked} waiting={priv.busy}
+          person={person} suggestions={generalQuestions(noteTitles)} onAsk={askHere ? priv.ask : undefined} elsewhere={elsewhere && !askHere ? (ask?: string) => toApp(true, ask) : undefined} />;
+      } : undefined}
+      privateThread={readOnly && askHere && priv.asked ? <PrivateAnswers state={priv} signedIn={!!idToken} name={shortName(profile?.displayName || info.owner.name)} onSignUp={signUp} /> : undefined}
       ownerPanel={saveCard || info.published ? <div className="flex flex-col gap-2">{saveCard}{info.published && !preview && <ReportLink token={token} idToken={idToken} />}</div> : undefined}
       commentsClient={preview ? undefined : thread.commentsClient}
       addFromAgent={!preview && info.canAdd ? thread.addFromAgent : null}

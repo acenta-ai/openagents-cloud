@@ -58,6 +58,11 @@ def can_fork(db, workspace, channel) -> bool:
     return copy is not None and copy.status == "ready" and bool(copy.pack_version)
 
 
+def _public_ask(db, workspace, channel) -> bool:
+    from app.services import jam_ask
+    return jam_ask.available(db, workspace, channel)
+
+
 def guest_view(db, workspace, channel) -> dict:
     """What a guest's page needs: is it public, may it be forked, was it forked from somewhere."""
     share = _share(workspace)
@@ -66,6 +71,8 @@ def guest_view(db, workspace, channel) -> dict:
     return {"published": bool(share.get("published_at")), "canFork": can_fork(db, workspace, channel),
             # Someone with no account may fork (a private copy that answers the free questions); else forking asks for one.
             "freeFork": guest_forks_on(),
+            # A visitor asks the jam's own agent on this page and is answered there, privately (services/jam_ask).
+            "publicAsk": _public_ask(db, workspace, channel),
             "forkedFrom": {"title": origin.get("title"), "owner": origin.get("owner")} if origin else None,
             # A published jam's own address (/<owner>/<name> on the Jam host), and its owner's profile.
             **({"publicUrl": public["publicUrl"], "ownerProfileUrl": public.get("ownerProfileUrl")} if public else {}),

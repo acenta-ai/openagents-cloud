@@ -163,6 +163,10 @@ interface GuestThreadViewProps {
   loadCredits?: LoadCredits | null;
   /** Guest page of a published jam, for someone who isn't in it: shown where the message box would be ("read-only, fork it"). */
   composerReplacement?: ReactNode;
+  /** A published jam, for someone who isn't in it: its owner and a way to ask their agent, as the top of the page (`card`) and the bar under it (`bar`). */
+  visitorAsk?: (layout: 'card' | 'bar' | 'side', noteTitles: string[]) => ReactNode;
+  /** What this visitor asked the published jam's agent and what came back, shown to them alone, in place of the jam's conversation. */
+  privateThread?: ReactNode;
   /** Comments on the jam's artifacts (absent: the feature isn't offered here). */
   commentsClient?: CommentsClient;
   /** Send the signed-in person's verification email again (the trial credits wait for it). */
@@ -200,7 +204,7 @@ function selectionForPin(pin: PinnedArtifact | null | undefined, resources: Shar
 /** Under a dollar left: the account row turns amber before a request is refused. */
 const LOW_CREDITS_MICROS = 1_000_000;
 
-export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle', onLoadOlder, viewer = 'guest', guest = null, nameRequest = null, sendTick, send, retry, cancelQueued, join, cancelName, headerActions, headerPrimary, onShare, requests, decisions, onDecide, resourceSource = null, removed = false, ownerPanel, topBanner, onPinChange, pinStorageKey, preview = false, agentActions, launcherCommand, onConnectAgent, onInvite, onUpdateWithAgent, onSignIn, loadCredits, onResendVerification, commentsClient, composerReplacement, account = null, onSignOut, addFromAgent = null, onEditDetails, frameClassName = 'h-dvh' }: GuestThreadViewProps) {
+export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle', onLoadOlder, viewer = 'guest', guest = null, nameRequest = null, sendTick, send, retry, cancelQueued, join, cancelName, headerActions, headerPrimary, onShare, requests, decisions, onDecide, resourceSource = null, removed = false, ownerPanel, topBanner, onPinChange, pinStorageKey, preview = false, agentActions, launcherCommand, onConnectAgent, onInvite, onUpdateWithAgent, onSignIn, loadCredits, onResendVerification, commentsClient, composerReplacement, visitorAsk, privateThread, account = null, onSignOut, addFromAgent = null, onEditDetails, frameClassName = 'h-dvh' }: GuestThreadViewProps) {
   const t = useT();
   const { formatNumber } = useFormatters();
   const isOwner = viewer === 'owner';
@@ -260,7 +264,7 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
   const [commentsEl, setCommentsEl] = useState<HTMLElement | null>(null);
   const [commentCount, setCommentCount] = useState(0);
   // Someone reading a public jam sees the work alone until they ask, comment or open the panel.
-  const [panelOpen, setPanelOpen] = useState(() => viewer === 'owner' || !info.published || !!guest);
+  const [panelOpen, setPanelOpen] = useState(() => viewer === 'owner' || !info.published || !!guest || !!visitorAsk);
   const showComments = useCallback(() => { setPanelOpen(true); setTab('comments'); }, []);
   const chatRef = useRef<HTMLDivElement>(null);
   // What the guest typed survives the sign-in round trip (a signed-in jam asks at the first post).
@@ -674,6 +678,12 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
     notice: isOwner ? t('shareJam.ownerNotice') : removed ? t('guestThread.removedNotice') : info.published && !guest ? t('jamFork.publicNotice') : info.canPost ? t('guestThread.guestNotice') : t('guestThread.readOnlyNotice'),
   };
 
+  const noteTitles = topics.map((x) => x.title);
+  // The first private answer brings the conversation side up beside the work.
+  const hasPrivate = !!privateThread;
+  useEffect(() => { if (hasPrivate && twoSides) { setPanelOpen(true); setTab('chat'); } }, [hasPrivate, twoSides]);
+  const askCard = visitorAsk ? visitorAsk(twoSides ? 'side' : 'card', noteTitles) : null;
+
   return (
     <InlineImagesContext.Provider value={inlineImages}>
     <JamAvatarsContext.Provider value={avatars}>
@@ -735,7 +745,7 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
                   </div>
                 </div>
               ) : <JamDesk className="grid place-items-center"><p className="text-sm text-muted-foreground" data-jam-work-empty="">{t('jamPage.pickAbove')}</p></JamDesk>}
-            <JamPageFoot agent={statusAgent ? agentDisplayName(statusAgent) : null} showAsk={!panelOpen} visitor={!isOwner}
+            <JamPageFoot agent={statusAgent ? agentDisplayName(statusAgent) : null} showAsk={!panelOpen} visitor={!isOwner} askBox={visitorAsk ? visitorAsk('bar', noteTitles) : undefined}
               onAsk={() => { setPanelOpen(true); setTab('chat'); window.setTimeout(() => chatRef.current?.querySelector<HTMLElement>('textarea, [contenteditable=true], input')?.focus(), 60); }} />
           </section>
         )}
@@ -771,6 +781,8 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
 
           <div role="tabpanel" id="jam-panel-chat" aria-labelledby="jam-tab-chat" hidden={tab !== 'chat'} className={cn('min-h-0 flex-1 flex-col', tab === 'chat' ? 'flex' : 'hidden')} ref={chatRef}>
           {topBanner}
+          {/* A published jam, beside the work: its owner and what to ask their agent. */}
+          {twoSides && askCard}
           {showPinBanner && pinnedSelection && (
             <Alert role="status" className={cn(BANNER_STRIP, 'bg-primary/5')} data-pin-banner="">
               <PanelRight />
@@ -789,8 +801,9 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
           )}
           {/* Phone: the artifacts row sits over the conversation; what it opens comes up in a sheet. */}
           {!twoSides && tab === 'chat' && rows}
+          {!twoSides && !notesTab && askCard && <div className="shrink-0 px-3 pt-3">{askCard}</div>}
 
-          <GuestMessageList
+          {privateThread ? <div className="min-h-0 flex-1 overflow-y-auto" data-jam-private-thread="">{privateThread}</div> : <GuestMessageList
             onEditDetails={isOwner ? onEditDetails : undefined}
             topics={topics}
             onOpenTopic={hasWork ? openTopic : undefined}
@@ -811,11 +824,11 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
             onRetry={retry}
             decisions={decisions}
             onDecide={onDecide}
-          />
+          />}
 
           <div className="w-full shrink-0 border-t px-3.5 pt-[9px] pb-[max(0.75rem,env(safe-area-inset-bottom))]" data-jam-composer="">
             {/* Where the agent runs and what a message does, right over the message box. */}
-            {statusAgent && <AgentStatusBanner agent={statusAgent} ownerName={info.owner.name} isOwner={isOwner} canPost={info.canPost && !removed} publicReadOnly={!isOwner && !!info.published && !guest} guestsCanPost={guestsCanPost} needsApproval={needsApproval} asksOff={asksOff} free={info.freeQuestions} launcherCommand={isOwner ? launcherCommand : undefined} onConnectAgent={isOwner ? onConnectAgent : undefined} className={cn('mb-[7px]', statusFolds && 'max-sm:hidden')} />}
+            {statusAgent && !visitorAsk && <AgentStatusBanner agent={statusAgent} ownerName={info.owner.name} isOwner={isOwner} canPost={info.canPost && !removed} publicReadOnly={!isOwner && !!info.published && !guest} guestsCanPost={guestsCanPost} needsApproval={needsApproval} asksOff={asksOff} free={info.freeQuestions} launcherCommand={isOwner ? launcherCommand : undefined} onConnectAgent={isOwner ? onConnectAgent : undefined} className={cn('mb-[7px]', statusFolds && 'max-sm:hidden')} />}
             {queuedMessages.length > 0 && (
               <section className="mb-2 rounded-xl border bg-muted/30 px-3 py-2" aria-label={t('guestThread.queueTitle', { count: queuedMessages.length })} data-jam-queue="">
                 <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
@@ -893,9 +906,13 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
             <div role="tabpanel" id="jam-panel-notes" aria-labelledby="jam-tab-notes" hidden={tab !== 'notes'} className={cn('min-h-0 flex-1 flex-col', tab === 'notes' ? 'flex' : 'hidden')} data-jam-notes-panel="">
               {/* The artifacts row leads the page and scrolls away with it: the screen is for reading. */}
               <JamDesk className="p-0 sm:p-0">
-                {tab === 'notes' && rows && <div className="bg-background">{rows}</div>}
+                {askCard && <div className="px-3 pt-3 sm:px-[22px]">{askCard}</div>}
+                {tab === 'notes' && rows && <div className={cn('bg-background', askCard && 'border-t')}>{rows}</div>}
                 <div className="p-3 sm:px-[22px] sm:pt-[22px] sm:pb-9">{notePage()}</div>
               </JamDesk>
+              {/* The way to ask stays under the page while they read. */}
+              {privateThread && tab === 'notes' && <div className="max-h-[46dvh] shrink-0 overflow-y-auto border-t bg-background" data-jam-private-thread="phone">{privateThread}</div>}
+              {visitorAsk && <div className="shrink-0 border-t bg-background px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]" data-jam-person-bar="">{visitorAsk('bar', noteTitles)}</div>}
             </div>
           )}
           {commentsTab && (

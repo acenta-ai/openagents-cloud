@@ -285,6 +285,8 @@ class Config:
     # asking (0: a guest signs in first). The jam and day limits bound what one jam can cost.
     JAM_FREE_QUESTIONS: int = int(os.environ.get("JAM_FREE_QUESTIONS", "20"))                     # per unclaimed jam, its owner
     JAM_GUEST_FREE_QUESTIONS: int = int(os.environ.get("JAM_GUEST_FREE_QUESTIONS", "3"))          # per guest, per jam
+    # A visitor asks a published jam's own agent on its page and is answered there, privately (services/jam_ask).
+    JAM_PUBLIC_ASKS: bool = os.environ.get("JAM_PUBLIC_ASKS", "true").lower() in ("1", "true", "yes")
     # An account's first questions to cloud copies, in any jam, are free too: before its own credits are touched, and
     # without waiting for the email to be verified. 0 switches that off.
     JAM_ACCOUNT_FREE_QUESTIONS: int = int(os.environ.get("JAM_ACCOUNT_FREE_QUESTIONS", "20"))     # per account, all jams together

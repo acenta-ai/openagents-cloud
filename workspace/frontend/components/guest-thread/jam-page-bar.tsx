@@ -117,11 +117,11 @@ export function JamPageActions({ comments, onComment, onShare, url, onContinue, 
 }
 
 /** Under the work: ask about it (opens the conversation), and for a reader, where the page came from. */
-export function JamPageFoot({ agent, showAsk, onAsk, visitor }: { agent: string | null; showAsk: boolean; onAsk: () => void; visitor: boolean }) {
+export function JamPageFoot({ agent, showAsk, onAsk, visitor, askBox }: { agent: string | null; showAsk: boolean; onAsk: () => void; visitor: boolean; /** A published jam's own ask box (its owner's picture, an open box), in place of the button. */ askBox?: ReactNode }) {
   const t = useT();
   if (!showAsk && !visitor) return null;
   return (
-    <div className="flex h-[54px] shrink-0 items-center gap-4 border-t bg-background px-4" data-jam-page-foot="">
+    <div className={cn('flex shrink-0 items-center gap-4 border-t bg-background px-4', askBox && showAsk ? 'min-h-[62px] py-2' : 'h-[54px]')} data-jam-page-foot="">
       {visitor && (
         <p className="shrink-0 text-[13px] text-muted-foreground">
           {t('jamPage.madeWith')}{' '}
@@ -130,7 +130,8 @@ export function JamPageFoot({ agent, showAsk, onAsk, visitor }: { agent: string 
           </a>
         </p>
       )}
-      {showAsk && (
+      {showAsk && askBox && <div className="ml-auto flex w-[min(100%,640px)] min-w-0">{askBox}</div>}
+      {showAsk && !askBox && (
         <button type="button" onClick={onAsk} data-jam-page-ask=""
           className="ml-auto flex h-[38px] w-[min(100%,520px)] min-w-0 items-center gap-2 rounded-md border bg-card pr-1 pl-3 text-left text-sm text-muted-foreground outline-none hover:border-foreground/40 focus-visible:ring-2 focus-visible:ring-violet-600/40">
           <span className="min-w-0 flex-1 truncate">{agent ? t('jamPage.askPage', { agent }) : t('jamPage.askPageNoAgent')}</span>

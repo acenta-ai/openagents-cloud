@@ -10,6 +10,7 @@ import { BookmarkPlus, ChevronRight, ExternalLink, Pencil, ShieldAlert } from 'l
 import type { PinnedArtifact } from '@/lib/guest-thread-api';
 import { DismissibleStrip, GuestPreviewDialog, OwnerPanel, SaveCard, guestPreviewUrl, useDismissed } from './owner-panel';
 import { OwnerCopyCard, ownerCopyClient } from './owner-copy';
+import { VisitorQuestionsButton, VisitorQuestionsDialog, VisitorQuestionsStrip, useVisitorQuestions } from './jam-visitor-questions';
 import { OwnerAgentPlace, agentPlaceClient } from './owner-agent-place';
 import { OwnerDetailsDialog } from './owner-details-dialog';
 import { OwnerAgentUpdateDialog } from './owner-agent-update-dialog';
@@ -78,6 +79,8 @@ function OwnerJamView({ slug, token, navigate }: { slug: string; token: string; 
   const commentsClient = useMemo(() => ownerCommentsClient(jam.creds), [jam.creds]);
   // Publishing and forking: what the server last said, or what a click here just changed.
   const [publicOverride, setPublicOverride] = useState<JamPublicState | null>(null);
+  // What visitors asked the published jam's agent on its page (read while it is published).
+  const questions = useVisitorQuestions(jam.creds, !!(publicOverride?.published ?? jam.jam?.share?.published) && jam.status === 'ready');
   const [answerMode, setAnswerMode] = useState<JamResponseMode | null>(null);
   const [guestCount, setGuestCount] = useState<number | null>(null);
   const [savedHere, setSavedHere] = useState(false);
@@ -272,6 +275,7 @@ function OwnerJamView({ slug, token, navigate }: { slug: string; token: string; 
   const unsafe = (data?.page?.safety ?? []).filter((entry) => entry.findings.length > 0);
   const topBanner = (
     <>
+      <VisitorQuestionsStrip state={questions} />
       {unsafe.length > 0 && (
         <Alert role="status" className="rounded-none border-x-0 border-t-0 border-warning/40 bg-warning/10 text-[13px]" data-page-safety="">
           <ShieldAlert className="text-warning" />
@@ -329,6 +333,7 @@ function OwnerJamView({ slug, token, navigate }: { slug: string; token: string; 
     <>
       {!kept && <PublishButton creds={jam.creds} state={publicState} onChange={changePublic} idToken={idToken} claimed={claimed} signedIn={signedIn} onClaim={() => void save()}
         artifacts={resourceSource} pinned={info?.pinnedArtifact ?? null} />}
+      {publicState.published && <VisitorQuestionsButton state={questions} />}
       {user && (
         <Button variant="outline" size="sm" asChild data-owner-my-jams="">
           <a href="/jams">{t('jams.myJams')}</a>
@@ -339,6 +344,7 @@ function OwnerJamView({ slug, token, navigate }: { slug: string; token: string; 
 
   return (
     <>
+      <VisitorQuestionsDialog state={questions} />
       <GuestThreadView
         viewer="owner"
         info={info}

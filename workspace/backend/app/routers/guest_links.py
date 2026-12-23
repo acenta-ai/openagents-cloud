@@ -578,6 +578,46 @@ def guest_post(token: str, body: GuestMessage, background_tasks: BackgroundTasks
                 "timestamp": posted.timestamp})
 
 
+class VisitorQuestion(BaseModel):
+    content: str
+    idempotency_key: Optional[str] = None
+
+
+@router.post("/guest-links/public/{token}/ask")
+def visitor_ask(token: str, body: VisitorQuestion, db: Session = Depends(get_db, scope="function"),
+                x_jam_visitor: Optional[str] = Header(None), authorization: Optional[str] = Header(None)):
+    """A visitor to a published jam asks its agent; the answer comes back to them alone (services/jam_ask)."""
+    from app.services import jam_ask
+    try:
+        return _ok(jam_ask.ask(db, token, body.content, x_jam_visitor, authorization, body.idempotency_key))
+    except svc.LinkError as e:
+        db.rollback()
+        return _fail(e)
+
+
+@router.get("/guest-links/public/{token}/asks")
+def visitor_asks(token: str, after: Optional[str] = Query(None), db: Session = Depends(get_db),
+                 x_jam_visitor: Optional[str] = Header(None), authorization: Optional[str] = Header(None)):
+    """What this visitor asked the jam's agent and what came back."""
+    from app.services import jam_ask
+    try:
+        return _ok(jam_ask.messages(db, token, x_jam_visitor, authorization, after))
+    except svc.LinkError as e:
+        return _fail(e)
+
+
+@router.get("/guest-links/jam/visitor-questions")
+def owner_visitor_questions(network: str, limit: int = Query(100), db: Session = Depends(get_db),
+                            x_workspace_token: Optional[str] = Header(None), authorization: Optional[str] = Header(None)):
+    """For the owner: what visitors asked the published jam's agent, and its answers."""
+    from app.services import jam_ask
+    try:
+        workspace, channel = svc.owner_room(db, network, x_workspace_token, authorization)
+        return _ok(jam_ask.questions(db, workspace, channel, limit))
+    except svc.LinkError as e:
+        return _fail(e)
+
+
 def _cancel_queued(db, workspace, channel, queue_id: str, source: str, is_sender):
     """Take a waiting request out of an agent's queue (see services/jam_queue)."""
     from app.services import jam_queue
