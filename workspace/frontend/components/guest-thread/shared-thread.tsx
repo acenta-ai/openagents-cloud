@@ -158,7 +158,7 @@ export function SharedThread({ token, preview = false, appUrl, forkNow = false }
       visitorAsk={readOnly && info.canFork && info.owner.named !== false ? (layout, noteTitles) => {
         const person: AskPerson = { name: profile?.displayName || info.owner.name, avatarUrl: profile?.avatarUrl || info.avatars?.owner || null, bio: profile?.bio || null, profileUrl: info.ownerProfileUrl ?? null };
         return <PersonAsk layout={layout} token={token} idToken={idToken} onSignUp={signUp} agent={agentName} authReady={!loading} free={askHere || !!info.freeFork} folded={priv.asked} waiting={priv.busy}
-          person={person} suggestions={generalQuestions(noteTitles)} onAsk={askHere ? priv.ask : undefined} elsewhere={elsewhere && !askHere ? (ask?: string) => toApp(true, ask) : undefined} />;
+          person={person} suggestions={info.askExamples?.length ? info.askExamples : generalQuestions(noteTitles)} onAsk={askHere ? priv.ask : undefined} elsewhere={elsewhere && !askHere ? (ask?: string) => toApp(true, ask) : undefined} />;
       } : undefined}
       privateThread={readOnly && askHere && priv.asked ? <PrivateAnswers state={priv} signedIn={!!idToken} name={shortName(profile?.displayName || info.owner.name)} onSignUp={signUp} /> : undefined}
       ownerPanel={saveCard || info.published ? <div className="flex flex-col gap-2">{saveCard}{info.published && !preview && <ReportLink token={token} idToken={idToken} />}</div> : undefined}

@@ -2,12 +2,16 @@
 /* For the owner of a published jam: what visitors asked the agent on the page, and its answers
    (lib/jam-ask). Each visitor sees only their own exchange; the owner sees them all, unnamed. */
 import { useCallback, useEffect, useState } from 'react';
-import { MessageCircleQuestionMark } from 'lucide-react';
+import { MessageCircleQuestionMark, Pencil, Sparkles } from 'lucide-react';
 import { MarkdownContent } from '@/components/chat/markdown-content';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Spinner } from '@/components/ui/spinner';
+import { GuestThreadError } from '@/lib/guest-thread-api';
 import { fetchVisitorQuestions, type VisitorQuestions } from '@/lib/jam-ask';
+import { setAskExamples, writeAskExamples, type AskExamples } from '@/lib/jam-fork';
 import type { JamCredentials } from '@/lib/jam-api';
 import { useFormatters, useT } from '@/lib/i18n';
 
@@ -74,7 +78,67 @@ export function VisitorQuestionsStrip({ state }: { state: VisitorQuestionsState 
   );
 }
 
-export function VisitorQuestionsDialog({ state }: { state: VisitorQuestionsState }) {
+const MAX_EXAMPLES = 4;
+
+/** The questions a visitor can tap on the published page: written for the jam, and the owner's to replace. */
+export function ExampleQuestionsEditor({ creds, examples, onChange }: { creds: JamCredentials; examples: AskExamples; onChange: (next: AskExamples) => void }) {
+  const t = useT();
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const [busy, setBusy] = useState<'save' | 'write' | 'reset' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const run = (kind: 'save' | 'write' | 'reset', work: () => Promise<AskExamples>) => {
+    setBusy(kind); setError(null);
+    work().then((next) => { onChange(next); setDraft(null); })
+      .catch((e) => setError(e instanceof GuestThreadError && e.message ? e.message : t('jamFork.examplesFailed'))).finally(() => setBusy(null));
+  };
+  const editing = draft !== null;
+  return (
+    <section className="rounded-lg border bg-muted/30 px-3.5 py-3" data-jam-examples-editor={examples.custom ? 'custom' : examples.generated.length ? 'written' : 'none'}>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <h3 className="min-w-0 flex-1 text-[13.5px] font-semibold text-foreground">{t('jamFork.examplesTitle')}</h3>
+        {!editing && <Button size="xs" variant="outline" className="bg-background" disabled={!!busy} onClick={() => setDraft(examples.questions.length ? [...examples.questions] : [''])} data-jam-examples-edit=""><Pencil data-icon="inline-start" />{t('jamFork.examplesEdit')}</Button>}
+        {!editing && examples.canWrite && (
+          <Button size="xs" variant="outline" className="bg-background" disabled={!!busy} onClick={() => run('write', () => writeAskExamples(creds))} data-jam-examples-write="">
+            {busy === 'write' ? <Spinner data-icon="inline-start" /> : <Sparkles data-icon="inline-start" />}{t(busy === 'write' ? 'jamFork.examplesWriting' : 'jamFork.examplesWrite')}
+          </Button>
+        )}
+      </div>
+      <p className="mt-0.5 text-[12.5px] text-muted-foreground">
+        {t(examples.custom ? 'jamFork.examplesYours' : examples.generated.length ? 'jamFork.examplesWritten' : 'jamFork.examplesNone')}
+        {examples.custom && examples.generated.length > 0 && !editing && (
+          <>{' '}<button type="button" disabled={!!busy} className="text-violet-700 underline-offset-4 hover:underline dark:text-violet-300" onClick={() => run('reset', () => setAskExamples(creds, []))} data-jam-examples-reset="">{t('jamFork.examplesReset')}</button></>
+        )}
+      </p>
+      {editing ? (
+        <div className="mt-2.5 flex flex-col gap-1.5">
+          {draft.map((value, at) => (
+            <Input key={at} value={value} maxLength={140} placeholder={t('jamFork.examplesPlaceholder')} aria-label={t('jamFork.examplesNumber', { number: at + 1 })} className="bg-background text-[13.5px]" data-jam-examples-input={at}
+              onChange={(e) => setDraft((now) => (now ?? []).map((old, i) => (i === at ? e.target.value : old)))} />
+          ))}
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            {draft.length < MAX_EXAMPLES && <Button size="xs" variant="ghost" onClick={() => setDraft((now) => [...(now ?? []), ''])} data-jam-examples-add="">{t('jamFork.examplesAdd')}</Button>}
+            <span className="flex-1" />
+            <Button size="xs" variant="ghost" disabled={!!busy} onClick={() => { setDraft(null); setError(null); }}>{t('jamFork.examplesCancel')}</Button>
+            <Button size="xs" disabled={!!busy} onClick={() => run('save', () => setAskExamples(creds, draft.map((q) => q.trim()).filter(Boolean)))} data-jam-examples-save="">
+              {busy === 'save' && <Spinner data-icon="inline-start" />}{t('jamFork.examplesSave')}
+            </Button>
+          </div>
+        </div>
+      ) : examples.questions.length > 0 && (
+        <ul className="mt-2.5 flex flex-wrap gap-1.5" data-jam-examples-shown={examples.questions.length}>
+          {examples.questions.map((question) => (
+            <li key={question} className="rounded-full border border-violet-600/35 bg-violet-600/[0.06] px-3 py-1 text-[13px] text-violet-900 dark:text-violet-100">{question}</li>
+          ))}
+        </ul>
+      )}
+      {error && <p className="mt-2 text-[12.5px] text-destructive" role="alert" data-jam-examples-error="">{error}</p>}
+    </section>
+  );
+}
+
+export function VisitorQuestionsDialog({ state, creds, examples, onExamples }: {
+  state: VisitorQuestionsState; creds?: JamCredentials; examples?: AskExamples; onExamples?: (next: AskExamples) => void;
+}) {
   const t = useT();
   const { formatDateTime } = useFormatters();
   const data = state.data;
@@ -86,6 +150,7 @@ export function VisitorQuestionsDialog({ state }: { state: VisitorQuestionsState
           <DialogDescription>{t('jamFork.visitorQuestionsLead')}</DialogDescription>
         </DialogHeader>
         <DialogBody className="flex max-h-[62dvh] flex-col gap-3 overflow-y-auto">
+          {creds && examples && onExamples && <ExampleQuestionsEditor creds={creds} examples={examples} onChange={onExamples} />}
           {data && data.total > 0 && (
             <p className="text-[13px] font-medium text-foreground" data-jam-visitor-questions-total={data.total}>
               {t('jamFork.visitorQuestionsCount', { count: data.total })} {t('jamFork.visitorQuestionsFrom', { count: data.visitors })}

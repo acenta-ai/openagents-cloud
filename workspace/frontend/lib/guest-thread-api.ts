@@ -54,6 +54,8 @@ export interface GuestThreadInfo {
   published?: boolean;
   /** Published, and its own agent answers a visitor's questions on the page (lib/jam-ask). Off: they fork to ask. */
   publicAsk?: boolean;
+  /** Questions to tap there: the owner's own, else ones written for the jam. Empty: the page's general ones. */
+  askExamples?: string[];
   /** The owner allows forks (or it is published) and the agent is a ready cloud copy. */
   canFork?: boolean;
   /** Someone with no account may fork: a private copy that answers the free questions. Off: forking asks for an account. */

@@ -23,9 +23,13 @@ export interface JamPublicState {
   hasHandle?: boolean;
   /** Scheduled posts as the owner set them (a live jam); null when never set. */
   live?: JamLive | null;
+  /** The example questions on the published page: what is shown, whether the owner wrote them, and the ones written for the jam. */
+  askExamples?: AskExamples;
   /** The owner's cover image, shown on the link preview and on the jam's cards; null when none is set. */
   cover?: string | null;
 }
+
+export interface AskExamples { questions: string[]; custom: boolean; generated: string[]; canWrite: boolean }
 
 export interface JamForkEntry { id: string; owner: string | null; at: string | null; status: string; revoked: boolean }
 
@@ -55,6 +59,16 @@ export function setAllowFork(creds: JamCredentials, on: boolean, options: GuestA
 export function publishJam(creds: JamCredentials, on: boolean, options: GuestApiOptions & { ignore?: string[] } = {}): Promise<JamPublicState> {
   return request(`${base(options)}/v1/jam/publish?${q(creds)}`, { method: 'POST', headers: jamHeaders(creds, null, true),
     body: JSON.stringify({ on, ...(options.ignore?.length ? { ignore: options.ignore } : {}) }) }, options);
+}
+
+/** The owner's own example questions; an empty list goes back to the ones written for the jam. */
+export function setAskExamples(creds: JamCredentials, questions: string[], options: GuestApiOptions = {}): Promise<AskExamples> {
+  return request(`${base(options)}/v1/jam/ask-examples?${q(creds)}`, { method: 'PUT', headers: jamHeaders(creds, null, true), body: JSON.stringify({ questions }) }, options);
+}
+
+/** New example questions written from what the jam shows now (takes a few seconds). */
+export function writeAskExamples(creds: JamCredentials, options: GuestApiOptions = {}): Promise<AskExamples> {
+  return request(`${base(options)}/v1/jam/ask-examples/write?${q(creds)}`, { method: 'POST', headers: jamHeaders(creds) }, options);
 }
 
 /** The owner picks the last part of the published jam's address. The old one keeps forwarding. */

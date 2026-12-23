@@ -344,7 +344,7 @@ function OwnerJamView({ slug, token, navigate }: { slug: string; token: string; 
 
   return (
     <>
-      <VisitorQuestionsDialog state={questions} />
+      <VisitorQuestionsDialog state={questions} creds={jam.creds} examples={publicState.askExamples} onExamples={(askExamples) => changePublic({ ...publicState, askExamples })} />
       <GuestThreadView
         viewer="owner"
         info={info}
