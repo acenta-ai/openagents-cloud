@@ -7,7 +7,6 @@ import { JamNoteEmbed, JamNotePage, splitNote } from '@/components/jam/jam-note'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AlertTriangle, Check, ChevronsUpDown, Clock, Cloud, Copy, Eye, Laptop, MessageSquare, NotebookText, PanelRight, Plus, UserPlus, X, Pencil } from 'lucide-react';
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
-import { AgentAvatar } from '@/components/agents/agent-avatar';
 import { STRIP as BANNER_STRIP } from '@/components/chat/chat-view-banners';
 import { IntermediateSteps } from '@/components/chat/intermediate-steps';
 import { WorkingBubble } from '@/components/chat/working-bubble';
@@ -77,7 +76,7 @@ import {
 import { GuestComposer } from './guest-composer';
 import { AddFromAgentDialog, type AddFromAgent } from './add-from-agent';
 import { arrangeQueuedMessages, waitingRequests } from '@/components/chat/use-queued-messages';
-import { GuestMessageRow, JamAvatarsContext, PersonAvatar } from './guest-message-row';
+import { GuestMessageRow, JamAgentFace, JamAvatarsContext, JamOwnerFaceContext, PersonAvatar } from './guest-message-row';
 import { JamAccountMenu, type JamAccount, type JamAccountCredits } from '@/components/jam/jam-account-menu';
 import { GuestNameDialog } from './guest-name-dialog';
 import type { DecideRequest } from './share-request-status';
@@ -338,6 +337,13 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
     if (account?.photoURL && identity) map.set(identity.seed, account.photoURL);
     return map;
   }, [info.avatars, info.owner.name, account?.photoURL, identity?.seed]);
+  // On a published jam the agent that made the page is drawn as its owner's (JamAgentFace).
+  const ownerFace = useMemo(() => {
+    if (!info.published || info.owner.named === false) return null;
+    const wrote = new Set(messages.filter((m) => m.senderType === 'agent').map((m) => m.senderName));
+    const agent = info.agents.find((a) => wrote.has(a.name)) ?? info.agents[0];
+    return agent ? { seed: humanSeed(info.owner.name), name: info.owner.name, agent: agent.name } : null;
+  }, [info.published, info.owner.named, info.owner.name, info.agents, messages]);
   // The same credits in the account row at the foot of the sidebar: one total there, the split in its menu.
   const accountCredits = useMemo(() => {
     if (credits.kind !== 'ready' || !credits.credits.available) return null;
@@ -690,6 +696,7 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
   return (
     <InlineImagesContext.Provider value={inlineImages}>
     <JamAvatarsContext.Provider value={avatars}>
+    <JamOwnerFaceContext.Provider value={ownerFace}>
     {/* The provider is only here for the lists' menu rows (they are the workspace sidebar's). */}
     <SidebarProvider className={cn(frameClassName, 'min-h-0 flex-col bg-background')} style={{ '--sidebar-width': '0px' } as React.CSSProperties} data-jam-type="">
       <header className="flex h-[54px] min-w-0 shrink-0 items-center gap-2.5 border-b px-3 pt-[env(safe-area-inset-top)] sm:gap-3.5 sm:px-4" data-jam-header="">
@@ -960,6 +967,7 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
         <GuestNameDialog open={!!nameRequest} reason={nameRequest?.reason ?? null} onJoin={handleJoin} onCancel={cancelName} onSignIn={signInKeepingDraft} freeCredits={info.agents.some(isCloudCopy)} />
       )}
     </SidebarProvider>
+    </JamOwnerFaceContext.Provider>
     </JamAvatarsContext.Provider>
     </InlineImagesContext.Provider>
   );
@@ -1043,7 +1051,7 @@ function AgentRow({ agent, ownerName, viewerIsOwner, rowClass, onRemove }: { age
     <SidebarMenuItem className="group/agent" data-agent-row={agent.name}>
       <SidebarMenuButton asChild className={cn(rowClass, 'h-auto py-1', onRemove && 'pr-8')}>
         <div title={availability}>
-          <AgentAvatar name={agent.name} size={20} showStatus status={agent.online ? 'online' : 'offline'} className="[&_svg]:size-full!" />
+          <JamAgentFace name={agent.name} size={20} showStatus status={agent.online ? 'online' : 'offline'} className="[&_svg]:size-full!" />
           <span className="grid min-w-0 flex-1 leading-tight">
             <span className="truncate">{name}</span>
             {/* One click says where a request goes, what the agent can touch and who pays. */}
@@ -1535,7 +1543,7 @@ function GuestMessageList({ info, messages, hasOlder, olderState, onLoadOlder, a
         {!hasOlder && seedAgent && (
           <section aria-label={agentDisplayName(seedAgent)} className="mb-2 pt-1" data-jam-cover="">
             <div className="flex items-center gap-3">
-              <AgentAvatar name={seedAgent.name} size={40} className="shrink-0 [&_svg]:size-full!" />
+              <JamAgentFace name={seedAgent.name} size={40} className="shrink-0 [&_svg]:size-full!" />
               <div className="min-w-0 flex-1 leading-tight">
                 {/* A name that works as a handle is shown as one; a free-form label (a guest's agent) as written. */}
                 <p className="truncate text-[17px] font-semibold tracking-[-0.01em]">{/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(agentDisplayName(seedAgent)) ? `@${agentDisplayName(seedAgent)}` : agentDisplayName(seedAgent)}</p>

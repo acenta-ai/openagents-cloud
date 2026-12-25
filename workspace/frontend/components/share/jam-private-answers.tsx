@@ -1,7 +1,7 @@
 'use client';
 /* A visitor's questions on a published jam, answered where they are by the jam's own agent.
    Nobody else who visits sees the exchange; the jam's owner does (lib/jam-ask). */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Lock } from 'lucide-react';
 import { MarkdownContent } from '@/components/chat/markdown-content';
 import { Button } from '@/components/ui/button';
@@ -10,6 +10,7 @@ import { GuestThreadError } from '@/lib/guest-thread-api';
 import { askJam, askView, fetchAsks, visitorPass, type AskFree, type AskHow, type AskMessage } from '@/lib/jam-ask';
 import { jamSignal } from '@/lib/jam-signal';
 import { useT } from '@/lib/i18n';
+import { JamAgentFace, JamOwnerFaceContext } from '@/components/guest-thread/guest-message-row';
 
 const POLL_MS = 1500;
 
@@ -72,6 +73,7 @@ export function usePrivateAsk(token: string, idToken: string | null, on: boolean
 
 export function PrivateAnswers({ state, signedIn, name, onSignUp }: { state: PrivateAsk; signedIn: boolean; name: string; onSignUp: () => void }) {
   const t = useT();
+  const owned = useContext(JamOwnerFaceContext);
   const { shown, progress } = askView(state);
   const answers = shown.filter((m) => !m.mine).length;
   const end = useRef<HTMLDivElement>(null);
@@ -85,7 +87,9 @@ export function PrivateAnswers({ state, signedIn, name, onSignUp }: { state: Pri
         <div key={m.id} className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-violet-700 px-3.5 py-2 text-[14.5px] whitespace-pre-wrap text-white dark:bg-violet-400 dark:text-violet-950" data-jam-private-question="">{m.text}</div>
       ) : (
         <div key={m.id} className="max-w-[94%] rounded-2xl rounded-bl-md border bg-card px-3.5 py-2.5 text-[14.5px]" data-jam-private-answer="">
-          <p className="mb-1 text-[12px] font-semibold text-violet-800 dark:text-violet-200">{t('jamFork.personAgent', { name })}</p>
+          <p className="mb-1 flex items-center gap-1.5 text-[12px] font-semibold text-violet-800 dark:text-violet-200">
+            {owned && <JamAgentFace name={owned.agent} size={20} className="shrink-0 [&_svg]:size-full!" aside />}{t('jamFork.personAgent', { name })}
+          </p>
           <MarkdownContent content={m.text} agentNames={[]} />
         </div>
       ))}
