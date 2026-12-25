@@ -49,6 +49,31 @@ export function PersonAvatar({ seed, name, className }: { seed: string; name?: s
 /** Profile pictures by avatar seed (the owner's, each guest's), for every PersonAvatar under it. */
 export const JamAvatarsContext = createContext<ReadonlyMap<string, string>>(new Map());
 
+/** A published jam's owner and its main agent: under it that agent is drawn as the owner's.
+    Null anywhere else, and every agent keeps its plain face. */
+export const JamOwnerFaceContext = createContext<{ seed: string; name: string; agent: string } | null>(null);
+
+/**
+ * An agent's face in a jam. On a published jam the main agent carries its owner's picture on
+ * the corner, so a visitor sees whose AI is answering; the owner's initials when they have no
+ * picture. `aside` moves what follows over by the part that sticks out.
+ */
+export function JamAgentFace({ name, size, className, showStatus, status, aside = false }: { name: string; size: number; className?: string; showStatus?: boolean; status?: 'online' | 'offline'; aside?: boolean }) {
+  const owner = useContext(JamOwnerFaceContext);
+  const own = <AgentAvatar name={name} size={size} showStatus={showStatus} status={status} className={className} />;
+  if (!owner || owner.agent !== name) return own;
+  const badge = Math.max(14, Math.round(size * 0.5));
+  const out = Math.round(badge * 0.25);
+  return (
+    <span className="relative inline-block shrink-0" style={{ width: size, height: size, marginRight: aside ? out : undefined }} title={owner.name} data-jam-agent-face="owned">
+      {own}
+      <span className="absolute rounded-full ring-2 ring-[var(--jam-paper,var(--background))]" style={{ right: -out, bottom: -Math.round(badge * 0.15), width: badge, height: badge }} data-jam-agent-owner="">
+        <PersonAvatar seed={owner.seed} name={owner.name} className="size-full text-[7px]" />
+      </span>
+    </span>
+  );
+}
+
 interface GuestMessageRowProps {
   message: WorkspaceMessage;
   agents: WorkspaceAgent[];
@@ -109,7 +134,7 @@ export const GuestMessageRow = memo(function GuestMessageRow({ message, agents, 
       <MessageContent className="gap-0.5">
         <MessageHeader className="flex-wrap items-center gap-x-2 gap-y-1">
           {isAgent
-            ? <AgentAvatar name={message.senderName} size={24} className="shrink-0 [&_svg]:size-full!" />
+            ? <JamAgentFace name={message.senderName} size={24} className="shrink-0 [&_svg]:size-full!" aside />
             : <PersonAvatar seed={who.avatarSeed} name={who.name} className="size-6 text-[10.5px]" />}
           <span className="truncate text-sm font-semibold text-foreground">{who.isSelf ? t('guestThread.you') : isAgent && who.name === message.senderName ? `@${who.name}` : who.name}</span>
           {/* How this answer was produced: a cloud copy's run says so itself; otherwise where the agent runs now. */}
