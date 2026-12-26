@@ -468,6 +468,9 @@ async def _timer_loop():
                 # Setup drafts that ran out (an hour) are deleted with the files uploaded to them.
                 from app.services.jam_cloud import draft_files as jam_draft_files
                 await asyncio.to_thread(jam_draft_files.purge_expired_blocking)
+                # Owners of published jams are mailed what visitors asked their agent (services/jam_ask_mail).
+                from app.services import jam_ask_mail
+                await asyncio.to_thread(jam_ask_mail.sweep_blocking)
             if cycle % MAINTENANCE_EVERY_N_CYCLES == 0:
                 await asyncio.to_thread(_run_maintenance)
                 await asyncio.to_thread(_run_onboarding_reminders)

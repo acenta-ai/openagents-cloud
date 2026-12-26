@@ -4,13 +4,17 @@ import { jamArrival } from './jam-arrival';
 import { request, type GuestApiOptions } from './guest-thread-api';
 import { jamHeaders, type JamCredentials } from './jam-api';
 
-/** How a question was asked: a tapped example, or typed. For the ask funnel only. */
-export type AskHow = 'example' | 'typed';
+/** How a question was asked: a tapped example, a tapped follow-up under an answer, or typed. For the ask funnel only. */
+export type AskHow = 'example' | 'followup' | 'typed';
 
-export interface AskMessage { id: string; mine: boolean; kind: string; text: string; at: number }
+export interface AskMessage {
+  id: string; mine: boolean; kind: string; text: string; at: number;
+  /** Questions to tap under this answer; 'pending' while they are being written. */
+  followUps?: string[] | 'pending';
+}
 export interface AskFree { limit: number; left: number }
 export interface AskState { messages: AskMessage[]; busy: boolean; available: boolean; free: AskFree | null }
-interface Raw { id: string; source?: string; payload?: { content?: string; message_type?: string }; timestamp?: number }
+interface Raw { id: string; source?: string; payload?: { content?: string; message_type?: string }; timestamp?: number; metadata?: { jam_followups?: unknown } }
 
 const base = (options: GuestApiOptions) => options.baseUrl ?? getApiBaseUrl();
 const KEY = 'oa-jam-visitor:';
@@ -24,7 +28,18 @@ function keepPass(token: string, value: string) {
 }
 
 export function askMessage(raw: Raw): AskMessage {
-  return { id: raw.id, mine: (raw.source || '').startsWith('human:'), kind: raw.payload?.message_type || 'chat', text: raw.payload?.content || '', at: raw.timestamp || 0 };
+  const follow = raw.metadata?.jam_followups;
+  const followUps = follow === 'pending' ? 'pending' as const : Array.isArray(follow) ? follow.filter((q): q is string => typeof q === 'string' && !!q.trim()).slice(0, 3) : undefined;
+  return { id: raw.id, mine: (raw.source || '').startsWith('human:'), kind: raw.payload?.message_type || 'chat', text: raw.payload?.content || '', at: raw.timestamp || 0,
+    ...(followUps !== undefined ? { followUps } : {}) };
+}
+
+/** The follow-up questions to offer now: those of the newest answer, when nothing was asked after it. */
+export function followUpsOf(state: Pick<AskState, 'messages' | 'busy'>): { questions: string[]; pending: boolean } {
+  const shown = state.messages.filter((m) => m.kind === 'chat' && m.text.trim());
+  const last = shown[shown.length - 1];
+  if (state.busy || !last || last.mine) return { questions: [], pending: false };
+  return { questions: Array.isArray(last.followUps) ? last.followUps : [], pending: last.followUps === 'pending' };
 }
 
 function headers(token: string, idToken: string | null, pass: string | null, json = false): Record<string, string> {

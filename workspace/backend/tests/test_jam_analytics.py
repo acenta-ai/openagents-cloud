@@ -176,6 +176,37 @@ def test_a_copied_guest_link_is_reported_by_the_page(client, db, no_push, sent):
     assert sent == []
 
 
+def test_what_a_visitor_did_on_the_page_is_reported_from_fixed_lists(client, db, no_push, sent):
+    data = _published(client, headers=BROWSER)
+    token = _token(data)
+    sent.clear()
+
+    def tell(name, detail=None):
+        assert client.post("/v1/jam/signal", json={"name": name, "token": token, **({"detail": detail} if detail else {})}, headers=PHONE).status_code == 200
+    tell("tab_opened", "conversation")
+    tell("tab_opened", "conversation")       # again within minutes: one
+    tell("tab_opened", "agent")
+    tell("notes_read", "50")
+    tell("file_opened", "page")
+    tell("stayed", "30")
+    tell("fork_clicked")
+    tell("share_clicked")
+    tell("ask_answer_seen")
+    assert [props["tab"] for _, props in _named(sent, "jam_tab_opened")] == ["conversation", "agent"]
+    assert [props["depth"] for _, props in _named(sent, "jam_notes_read")] == [50]
+    assert [props["kind"] for _, props in _named(sent, "jam_file_opened")] == ["page"]
+    assert [props["seconds"] for _, props in _named(sent, "jam_stayed")] == [30]
+    assert len(_named(sent, "jam_fork_clicked")) == len(_named(sent, "jam_share_clicked")) == len(_named(sent, "jam_ask_answer_seen")) == 1
+    # Reading is not doing: none of these makes the person an active one.
+    assert all(props["active"] is False and props["role"] == "guest" for _, props in _named(sent, "jam_tab_opened"))
+    # A value that is not on the list is not counted: no free text reaches the analytics.
+    sent.clear()
+    tell("tab_opened", "secret-plan.html")
+    tell("notes_read", "42")
+    tell("file_opened", "budget.xlsx")
+    assert sent == []
+
+
 def test_a_visit_is_counted_once_across_backend_processes(monkeypatch):
     """A page's polls land on every process in turn: the shared cache decides who counts."""
     from app import cache

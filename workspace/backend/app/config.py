@@ -240,6 +240,8 @@ class Config:
     # Example questions on a published jam (services/jam_examples), written by a model from the jam's
     # public text. Unset, the model is the gateway's "auto" with the Yumi key. JAM_ASK_EXAMPLES=false: none are written.
     JAM_ASK_EXAMPLES: bool = os.environ.get("JAM_ASK_EXAMPLES", "true").lower() in ("true", "1", "yes")
+    # Follow-up questions offered under each answer to a visitor, written by the same model. false: none.
+    JAM_ASK_FOLLOWUPS: bool = os.environ.get("JAM_ASK_FOLLOWUPS", "true").lower() in ("true", "1", "yes")
     JAM_ASK_EXAMPLES_BASE_URL: str = os.environ.get("JAM_ASK_EXAMPLES_BASE_URL", "").strip()
     JAM_ASK_EXAMPLES_API_KEY: str = os.environ.get("JAM_ASK_EXAMPLES_API_KEY", "").strip()
     JAM_ASK_EXAMPLES_MODEL: str = os.environ.get("JAM_ASK_EXAMPLES_MODEL", "auto").strip()
@@ -293,6 +295,9 @@ class Config:
     JAM_GUEST_FREE_QUESTIONS: int = int(os.environ.get("JAM_GUEST_FREE_QUESTIONS", "3"))          # per guest, per jam
     # A visitor asks a published jam's own agent on its page and is answered there, privately (services/jam_ask).
     JAM_PUBLIC_ASKS: bool = os.environ.get("JAM_PUBLIC_ASKS", "true").lower() in ("1", "true", "yes")
+    # Hosted: the owner of a published jam is emailed what visitors asked their agent: once soon after the
+    # first question, then at most once a day per jam (services/jam_ask_mail). false: no such emails.
+    JAM_ASK_MAIL: bool = os.environ.get("JAM_ASK_MAIL", "true").lower() in ("1", "true", "yes")
     # An account's first questions to cloud copies, in any jam, are free too: before its own credits are touched, and
     # without waiting for the email to be verified. 0 switches that off.
     JAM_ACCOUNT_FREE_QUESTIONS: int = int(os.environ.get("JAM_ACCOUNT_FREE_QUESTIONS", "20"))     # per account, all jams together

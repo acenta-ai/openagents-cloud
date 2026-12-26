@@ -581,7 +581,7 @@ def guest_post(token: str, body: GuestMessage, background_tasks: BackgroundTasks
 class VisitorQuestion(BaseModel):
     content: str
     idempotency_key: Optional[str] = None
-    how: Optional[str] = None   # example (a tapped example question) | typed: for the ask funnel only
+    how: Optional[str] = None   # example (a tapped example question) | followup (one under an answer) | typed: for the ask funnel only
 
 
 @router.post("/guest-links/public/{token}/ask")

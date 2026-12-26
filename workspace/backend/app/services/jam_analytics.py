@@ -438,11 +438,11 @@ def message_posted(db, workspace, authorization: Optional[str], *, role: str, to
 def visitor_asked(db, workspace, authorization: Optional[str], *, nth: int, how: Optional[str], free_left: Optional[int]) -> None:
     """A visitor asked a published jam's own agent on its page (services/jam_ask). Counted as a message
     like any other (`jam_message_posted`), marked `via=ask` with which question of theirs it is,
-    whether they tapped an example or typed it, and the free questions they have left."""
+    whether they tapped an example or a follow-up or typed it, and the free questions they have left."""
     if not is_jam(workspace):
         return
     who = actor(db, authorization)
-    props = jam_props(workspace, to_agent=True, held=False, via="ask", ask_nth=int(nth), ask_how=how if how in ("example", "typed") else None,
+    props = jam_props(workspace, to_agent=True, held=False, via="ask", ask_nth=int(nth), ask_how=how if how in ("example", "typed", "followup") else None,
                       free_left=free_left, **arrival())
     emit(who, "jam_message_posted", props, role="guest")
     owner = owner_actor(workspace)
@@ -463,6 +463,14 @@ def ask_answered(workspace, *, status: str, seconds: Optional[float], free: bool
     """The jam's agent finished a visitor's question: how it ended and how long the visitor waited."""
     if is_jam(workspace):
         emit("ja_" + workspace.slug, "jam_ask_answered", jam_props(workspace, status=status, seconds=round(seconds, 1) if seconds is not None else None, free=bool(free)),
+             role="agent", person=False)
+
+
+@_safe
+def owner_told(workspace, *, questions: int, visitors: int, sent: bool) -> None:
+    """The jam's owner was mailed what visitors asked (services/jam_ask_mail)."""
+    if is_jam(workspace):
+        emit("ja_" + workspace.slug, "jam_owner_told", jam_props(workspace, questions=int(questions), visitors=int(visitors), sent=bool(sent)),
              role="agent", person=False)
 
 
@@ -540,12 +548,45 @@ def owner_did(db, workspace, authorization: Optional[str], action: str, **props)
 PAGE_SIGNALS = {"guest_link_copied": "jam_link_copied", "ask_signup_clicked": "jam_ask_signup_clicked", "ask_examples_opened": "jam_ask_examples_opened"}
 
 
+# What a visitor did on the page, for seeing where jams lose people. Each is a name from this list
+# with one value from its own short list: never an address, a file name or any text from the jam.
+#   tab_opened: a tab of the page.            notes_read: how far down the notes they got (percent).
+#   file_opened: a file, by its kind.         stayed: seconds the page was open and in front.
+#   fork_clicked / share_clicked: the header buttons.   ask_answer_seen: an answer to their question was on screen.
+PAGE_DETAILS = {
+    "tab_opened": ("jam_tab_opened", "tab", ("notes", "conversation", "comments", "agent", "people")),
+    "notes_read": ("jam_notes_read", "depth", ("25", "50", "75", "100")),
+    "file_opened": ("jam_file_opened", "kind", ("page", "image", "video", "document", "data", "code", "other")),
+    "stayed": ("jam_stayed", "seconds", ("30", "120", "600")),
+    "fork_clicked": ("jam_fork_clicked", None, ()),
+    "share_clicked": ("jam_share_clicked", None, ()),
+    "ask_answer_seen": ("jam_ask_answer_seen", None, ()),
+}
+NUMERIC_DETAILS = ("depth", "seconds")
+
+
 @_safe
-def page_signal(db, workspace, authorization: Optional[str], name: str, *, role: str) -> None:
-    """Something a Jam page reported because the server cannot see it: the guest link was copied."""
-    event = PAGE_SIGNALS.get(name)
+def page_signal(db, workspace, authorization: Optional[str], name: str, *, role: str, detail: Optional[str] = None) -> None:
+    """Something a Jam page reported because the server cannot see it: the guest link was copied,
+    a tab was opened, how far the notes were read. Each is counted once per person, jam and value
+    in ten minutes (the plain signals: one minute)."""
     who = actor(db, authorization)
-    if event and is_jam(workspace) and who and once(f"signal:{name}:{workspace.slug}:{who}", 60):
-        if role == "guest" and who == owner_actor(workspace):
-            role = "owner"
-        emit(who, event, jam_props(workspace), role=role)
+    if not is_jam(workspace) or not who:
+        return
+    if role == "guest" and who == owner_actor(workspace):
+        role = "owner"
+    event = PAGE_SIGNALS.get(name)
+    if event:
+        if once(f"signal:{name}:{workspace.slug}:{who}", 60):
+            emit(who, event, jam_props(workspace), role=role)
+        return
+    known = PAGE_DETAILS.get(name)
+    if not known:
+        return
+    event, prop, allowed = known
+    value = (detail or "").strip().lower()
+    if prop and value not in allowed:
+        return
+    if once(f"signal:{name}:{value}:{workspace.slug}:{who}", 600):
+        extra = {prop: int(value) if prop in NUMERIC_DETAILS else value} if prop else {}
+        emit(who, event, jam_props(workspace, **extra), role=role, active=False)

@@ -410,8 +410,12 @@ def mute_pings(t: str = Query(...), on: int = Query(0), db: Session = Depends(ge
     jam_pings.set_muted(db, workspace, target[1], muted=not on)
     import html as _html
     link = f"?t={_html.escape(t)}&on={0 if on else 1}"
-    text = ("You'll get an email again when someone mentions you in this jam." if on
-            else "You won't get emails from this jam any more. Mentions still show in the jam.")
+    if target[1] == "asks":   # the emails about what visitors asked (services/jam_ask_mail)
+        text = ("You'll get an email again when visitors ask your agent on this jam." if on
+                else "You won't get emails about visitors' questions on this jam any more. The questions still show on your jam's page.")
+    else:
+        text = ("You'll get an email again when someone mentions you in this jam." if on
+                else "You won't get emails from this jam any more. Mentions still show in the jam.")
     return HTMLResponse(f"""<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>OpenAgents Jam</title><div style="font-family:-apple-system,'Segoe UI',Roboto,sans-serif;max-width:480px;margin:80px auto;padding:0 24px;color:#18181b">
 <h2 style="font-size:18px">{text}</h2><p style="font-size:14px"><a href="{link}" style="color:#52525b">{'Stop the emails' if on else 'Turn them back on'}</a></p></div>""",
@@ -556,6 +560,7 @@ class Signal(BaseModel):
     name: str = Field(max_length=40)
     network: Optional[str] = Field(default=None, max_length=80)   # the owner page: the jam, with its owner credential
     token: Optional[str] = Field(default=None, max_length=200)    # a guest page: its guest link
+    detail: Optional[str] = Field(default=None, max_length=24)    # one value from the signal's own list (a tab, a depth)
 
 
 @router.post("/signal")
@@ -566,10 +571,10 @@ def signal(body: Signal, db: Session = Depends(get_db), x_workspace_token: Optio
     try:
         if body.network:
             workspace, _channel = svc.owner_room(db, body.network, x_workspace_token, authorization)
-            jam_analytics.page_signal(db, workspace, authorization, body.name, role="owner")
+            jam_analytics.page_signal(db, workspace, authorization, body.name, role="owner", detail=body.detail)
         elif body.token:
             _link, workspace, _channel = svc.live_link(db, body.token, authorization)
-            jam_analytics.page_signal(db, workspace, authorization, body.name, role="guest")
+            jam_analytics.page_signal(db, workspace, authorization, body.name, role="guest", detail=body.detail)
     except svc.LinkError:
         db.rollback()
     return _ok({})
