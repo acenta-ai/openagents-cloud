@@ -5,7 +5,9 @@ import { getApiBaseUrl } from '@/lib/api-base';
  * shared: a name from a fixed list, no content. Jam pages load no analytics script (their
  * addresses carry credentials), so the server counts these itself.
  */
-export type JamSignal = 'guest_link_copied' | 'ask_signup_clicked' | 'ask_examples_opened';
+export type JamSignal = 'guest_link_copied' | 'ask_signup_clicked' | 'ask_examples_opened'
+  // What a visitor did on the page; the ones with a value take it from a fixed list (lib/jam-page-signals).
+  | 'tab_opened' | 'notes_read' | 'file_opened' | 'stayed' | 'fork_clicked' | 'share_clicked' | 'ask_answer_seen';
 
 type Context = { network: string; headers: Record<string, string> } | { token: string; headers: Record<string, string> };
 
@@ -17,14 +19,14 @@ export function rememberJamForSignals(next: Context | null): void {
 }
 
 /** Fire and forget: a failed signal is never shown and never retried. */
-export function jamSignal(name: JamSignal, fetchImpl: typeof fetch = fetch): void {
+export function jamSignal(name: JamSignal, detail?: string, fetchImpl: typeof fetch = fetch): void {
   if (!context) return;
   const { headers, ...jam } = context;
   try {
     void fetchImpl(`${getApiBaseUrl()}/v1/jam/signal`, {
       method: 'POST', credentials: 'omit', keepalive: true,
       headers: { ...headers, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, ...jam }),
+      body: JSON.stringify({ name, ...(detail ? { detail } : {}), ...jam }),
     }).catch(() => {});
   } catch { /* measuring never breaks the page */ }
 }

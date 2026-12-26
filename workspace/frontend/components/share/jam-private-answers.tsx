@@ -7,12 +7,14 @@ import { MarkdownContent } from '@/components/chat/markdown-content';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { GuestThreadError } from '@/lib/guest-thread-api';
-import { askJam, askView, fetchAsks, visitorPass, type AskFree, type AskHow, type AskMessage } from '@/lib/jam-ask';
+import { askJam, askView, fetchAsks, followUpsOf, visitorPass, type AskFree, type AskHow, type AskMessage } from '@/lib/jam-ask';
 import { jamSignal } from '@/lib/jam-signal';
 import { useT } from '@/lib/i18n';
 import { JamAgentFace, JamOwnerFaceContext } from '@/components/guest-thread/guest-message-row';
 
 const POLL_MS = 1500;
+const FOLLOW_MS = 2000;
+const FOLLOW_LOOKS = 8;
 
 export interface PrivateAsk {
   messages: AskMessage[];
@@ -56,6 +58,15 @@ export function usePrivateAsk(token: string, idToken: string | null, on: boolean
     timer = setTimeout(() => { void tick(); }, POLL_MS);
     return () => { live = false; if (timer) clearTimeout(timer); };
   }, [busy, load]);
+  // The answer is in and its follow-up questions are still being written: look a few more times.
+  const waitingFollow = !busy && followUpsOf({ messages, busy }).pending;
+  const looks = useRef(0);
+  useEffect(() => {
+    if (!waitingFollow) { looks.current = 0; return; }
+    if (looks.current >= FOLLOW_LOOKS) return;
+    const timer = setTimeout(() => { looks.current += 1; load().catch(() => { /* none are shown */ }); }, FOLLOW_MS);
+    return () => clearTimeout(timer);
+  }, [waitingFollow, messages, load]);
   const ask = useCallback(async (text: string, how?: AskHow) => {
     const key = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
     try {
@@ -78,8 +89,12 @@ export function PrivateAnswers({ state, signedIn, name, onSignUp }: { state: Pri
   const answers = shown.filter((m) => !m.mine).length;
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView?.({ block: 'end', behavior: 'smooth' }); }, [shown.length, state.busy, state.spent]);
+  // An answer reached them: it is on the page while the page is in front.
+  useEffect(() => { if (answers > 0 && document.visibilityState === 'visible') jamSignal('ask_answer_seen'); }, [answers]);
   const left = state.free?.left;
   const out = state.spent || (!signedIn && left === 0 && !state.busy);
+  const follow = followUpsOf(state).questions;
+  const [asking, setAsking] = useState(false);
   return (
     <div className="flex flex-col gap-3.5 px-5 py-4" data-jam-private-answers={state.busy ? 'answering' : shown.length ? 'answered' : 'empty'} data-jam-private-count={answers}>
       <p className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground" data-jam-private-note=""><Lock className="size-3.5 shrink-0" aria-hidden="true" />{t('jamFork.privateNote', { name })}</p>
@@ -93,6 +108,16 @@ export function PrivateAnswers({ state, signedIn, name, onSignUp }: { state: Pri
           <MarkdownContent content={m.text} agentNames={[]} />
         </div>
       ))}
+      {follow.length > 0 && !out && (
+        <div className="flex flex-wrap gap-1.5" data-jam-private-followups="">
+          {follow.map((question) => (
+            <button key={question} type="button" disabled={asking} onClick={() => { setAsking(true); state.ask(question, 'followup').catch(() => { /* the box under the page still works */ }).finally(() => setAsking(false)); }}
+              className="rounded-full border border-violet-600/35 bg-violet-600/[0.06] px-3 py-1.5 text-left text-[13px] text-violet-900 outline-none hover:bg-violet-600/15 focus-visible:ring-2 focus-visible:ring-violet-600/40 disabled:opacity-60 dark:text-violet-100" data-jam-private-followup="">
+              {question}
+            </button>
+          ))}
+        </div>
+      )}
       {state.busy && (
         <p className="flex items-center gap-2 text-[13px] text-muted-foreground" role="status" data-jam-private-progress=""><Spinner />{progress || t('jamFork.privateAnswering', { name })}</p>
       )}

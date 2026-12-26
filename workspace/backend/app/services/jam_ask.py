@@ -123,6 +123,9 @@ def _serialize(record: EventRecord, channel_name: str) -> dict:
     out = svc.serialize_event(record)
     out["type"], out["target"] = "workspace.message.posted", f"channel/{channel_name}"
     out["metadata"]["jam_private"] = True
+    follow = (record.metadata_ or {}).get("jam_followups")
+    if follow is not None:   # questions to tap under this answer, or "pending" while they are written (jam_examples)
+        out["metadata"]["jam_followups"] = follow
     return out
 
 

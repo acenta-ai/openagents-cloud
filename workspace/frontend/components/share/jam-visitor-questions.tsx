@@ -1,7 +1,7 @@
 'use client';
 /* For the owner of a published jam: what visitors asked the agent on the page, and its answers
    (lib/jam-ask). Each visitor sees only their own exchange; the owner sees them all, unnamed. */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useRef } from 'react';
 import { MessageCircleQuestionMark, Pencil, Sparkles } from 'lucide-react';
 import { MarkdownContent } from '@/components/chat/markdown-content';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -48,6 +48,14 @@ export function useVisitorQuestions(creds: JamCredentials, on: boolean): Visitor
       try { window.localStorage.setItem(SEEN + creds.slug, String(count)); } catch { /* this visit only */ }
     });
   }, [load, total, creds.slug]);
+  // The link in the owner's email (?questions=1) opens the list once the page is ready.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!on || asked.current || typeof window === 'undefined') return;
+    if (new URLSearchParams(window.location.search).get('questions') !== '1') return;
+    asked.current = true;
+    setOpen(true);
+  }, [on, setOpen]);
   return { data, failed, fresh: Math.max(0, total - seen), open, setOpen };
 }
 

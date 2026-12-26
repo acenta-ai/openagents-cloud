@@ -95,11 +95,18 @@ tokens, addresses. The invented `seed-*@openagents.org` profiles are skipped.
 | `jam_guest_joined` | a guest gave a name or signed in to post | guest |
 | `jam_guest_arrived` | the same moment, for the jam's owner | owner, not active |
 | `jam_message_posted` | a person posted (`role`, `to_agent`, `held`) | owner or guest |
-| `jam_message_posted` with `via=ask` | a visitor asked a published jam's own agent on its page: `ask_nth` (their 1st, 2nd… question on this jam), `ask_how` (`example` tapped or `typed`), `free_left` | guest |
+| `jam_message_posted` with `via=ask` | a visitor asked a published jam's own agent on its page: `ask_nth` (their 1st, 2nd… question on this jam), `ask_how` (`example` tapped, `followup` tapped under an answer, or `typed`), `free_left` | guest |
 | `jam_ask_limit_reached` | a visitor whose free questions are used tried to ask again (`account`: they are signed in) | guest |
 | `jam_ask_signup_clicked` | "Sign up free to keep asking" was clicked (reported by the page) | guest |
 | `jam_ask_examples_opened` | the folded example questions were opened again (reported by the page) | guest |
 | `jam_ask_answered` | the agent finished a visitor's question: `status`, `seconds` the visitor waited, `free` | no person |
+| `jam_ask_answer_seen` | the agent's answer came onto the visitor's screen (reported by the page) | guest, not active |
+| `jam_owner_told` | the owner was emailed what visitors asked: `questions`, `visitors`, `sent` (the email service accepted it) | no person |
+| `jam_tab_opened` | a visitor opened a tab of the page: `tab` (`notes`, `conversation`, `comments`, `agent`, `people`) | guest, not active |
+| `jam_notes_read` | how far a visitor scrolled the notes: `depth` (25, 50, 75, 100) | guest, not active |
+| `jam_file_opened` | a visitor opened a file of the jam: `kind` (`page`, `image`, `video`, `document`, `data`, `code`, `other`); never its name | guest, not active |
+| `jam_stayed` | the page was still open and in front after `seconds` (30, 120, 600) | guest, not active |
+| `jam_fork_clicked` / `jam_share_clicked` | Fork or Share was clicked (reported by the page) | guest, not active |
 | `jam_guest_message_received` | a guest posted, for the jam's owner | owner, not active |
 | `jam_agent_replied` | the jam's agent answered in the conversation | none |
 | `jam_claimed` | the owner signed in and kept the jam | owner |

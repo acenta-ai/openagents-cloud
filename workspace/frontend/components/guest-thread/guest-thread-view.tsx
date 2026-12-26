@@ -76,6 +76,7 @@ import {
 import { GuestComposer } from './guest-composer';
 import { AddFromAgentDialog, type AddFromAgent } from './add-from-agent';
 import { arrangeQueuedMessages, waitingRequests } from '@/components/chat/use-queued-messages';
+import { fileKind, useJamPageSignals } from '@/lib/jam-page-signals';
 import { GuestMessageRow, JamAgentFace, JamAvatarsContext, JamOwnerFaceContext, PersonAvatar } from './guest-message-row';
 import { JamAccountMenu, type JamAccount, type JamAccountCredits } from '@/components/jam/jam-account-menu';
 import { GuestNameDialog } from './guest-name-dialog';
@@ -261,6 +262,9 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
   const [noteAt, setNoteAt] = useState<string | null>(null);
   const notePicked = useRef(0);
   const [tab, setTab] = useState<PanelTab>('chat');
+  // What a visitor does here is counted, from fixed lists (lib/jam-page-signals). Not the owner, not a preview.
+  const [pageRoot, setPageRoot] = useState<HTMLElement | null>(null);
+  useJamPageSignals(pageRoot, viewer !== 'owner' && !preview);
   const [toolsEl, setToolsEl] = useState<HTMLElement | null>(null);
   // The open file's comments are listed in the Comments tab; the viewer fills this element.
   const [commentsEl, setCommentsEl] = useState<HTMLElement | null>(null);
@@ -379,6 +383,7 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
   // Someone opens or closes an artifact. What visitors see first is the owner's own choice (the
   // "shown first" switch on an open artifact), not whatever the owner happens to have open.
   const openArtifact = (next: ShareSelection) => {
+    if (!isOwner && !preview) jamSignal('file_opened', next.kind === 'file' ? fileKind(next.name, next.contentType) : 'page');
     setTopicOpen(null);
     setSelection(next);
     if (!isOwner) setPinClosed(pinStorageKey, false);
@@ -462,7 +467,7 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
   } : null), [commentsClient?.key, preview, removed, isOwner, info.canPost, !!guest, !!account, canAskAgent, commentAgent?.name]); // eslint-disable-line react-hooks/exhaustive-deps
   const attachmentSource = useMemo(() => (resourceSource ? shareAttachmentSource(resourceSource, (next) => openRef.current(next)) : undefined), [resourceSource]);
   // The artifact the owner chose to show first opens when the page loads, on a phone too
-  // (unless this person closed it); a later change of that choice does not move anyone's page.
+  // (unless this person closed it, or the page leads with its ask card there); a later change of that choice does not move anyone's page.
   // Without an owner's choice the jam's lead opens: when the page loads (unless this person closed
   // it), and again when the agent makes a newer one, so a change they asked for comes up by itself.
   const noteFirst = useRef(false);
@@ -470,7 +475,10 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
   const appliedPin = useRef<string | null>(null);
   const seenLead = useRef<string | null>(null);
   useEffect(() => {
-    if (!resourceSource || (!wide && !ownerPin) || appliedPin.current === pinKey) return;
+    // A visitor to a jam that takes questions on its page keeps the "Ask ..." card in front on a
+    // phone: the file the owner shows first would cover it, so the strip above the page offers it.
+    const askFirst = !wide && !isOwner && !!visitorAsk;
+    if (!resourceSource || (!wide && !ownerPin) || askFirst || appliedPin.current === pinKey) return;
     if (!pinKey) { appliedPin.current = pinKey; return; }
     if (!pinnedSelection) return; // wait for the shelf to know it
     const first = appliedPin.current === null;
@@ -698,7 +706,7 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
     <JamAvatarsContext.Provider value={avatars}>
     <JamOwnerFaceContext.Provider value={ownerFace}>
     {/* The provider is only here for the lists' menu rows (they are the workspace sidebar's). */}
-    <SidebarProvider className={cn(frameClassName, 'min-h-0 flex-col bg-background')} style={{ '--sidebar-width': '0px' } as React.CSSProperties} data-jam-type="">
+    <SidebarProvider ref={setPageRoot} className={cn(frameClassName, 'min-h-0 flex-col bg-background')} style={{ '--sidebar-width': '0px' } as React.CSSProperties} data-jam-type="">
       <header className="flex h-[54px] min-w-0 shrink-0 items-center gap-2.5 border-b px-3 pt-[env(safe-area-inset-top)] sm:gap-3.5 sm:px-4" data-jam-header="">
         <JamLogo size={28} />
         <span className="h-[18px] w-px shrink-0 bg-border" aria-hidden="true" />

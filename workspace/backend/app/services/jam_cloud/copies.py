@@ -1182,9 +1182,16 @@ async def on_event(db, run: JamCopyRun, body: dict) -> dict:
         live = _is_live(locked)
         if room:
             from app.services import jam_ask
-            jam_ask.say(db, copy, room, text, metadata={
+            from app.services import jam_examples
+            # A good answer gets follow-up questions to tap, written in the background (jam_examples).
+            follow = bool(status == "done" and output and jam_examples.follow_ups_enabled())
+            said = jam_ask.say(db, copy, room, text, metadata={
                 "jam_run": {"id": locked.id, "status": status, "seconds": result.get("seconds"),
-                            **(_free_view(db, locked) if (locked.payer_email or "").startswith(FREE) else {})}})
+                            **(_free_view(db, locked) if (locked.payer_email or "").startswith(FREE) else {})},
+                **({"jam_followups": jam_examples.PENDING} if follow else {})})
+            if follow:
+                asked = db.get(EventRecord, locked.trigger_event_id) if locked.trigger_event_id else None
+                jam_examples.follow_ups_later(said.id, copy.workspace_id, copy.channel_name, str(((asked.payload if asked else None) or {}).get("content") or ""), output)
             from app.services import jam_analytics
             jam_analytics.ask_answered(workspace, status=status, seconds=_waited(locked), free=(locked.payer_email or "").startswith(FREE))
         elif live and not (status == "done" and output):
