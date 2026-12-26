@@ -183,9 +183,18 @@ def sweep(db, now: Optional[int] = None) -> int:
     if not enabled():
         return 0
     now = int(now or time.time())
-    ids = [w for (w,) in db.execute(select(EventRecord.network_id).where(
-        EventRecord.type == jam_ask.TYPE, EventRecord.source.like("human:%"),
-        EventRecord.timestamp > (now - LOOK_BACK_SECONDS) * 1000).group_by(EventRecord.network_id)).all()]
+    # Only a published jam takes visitors' questions. Looking per jam keeps each lookup on the
+    # events table's (workspace, type, time) index; one search across all workspaces does not
+    # finish there.
+    from app.services.jam_cloud.models import JamPublished
+    since = (now - LOOK_BACK_SECONDS) * 1000
+    ids = []
+    for (workspace_id,) in db.execute(select(JamPublished.workspace_id)).all():
+        asked = db.execute(select(EventRecord.id).where(
+            EventRecord.network_id == str(workspace_id), EventRecord.type == jam_ask.TYPE,
+            EventRecord.timestamp > since).limit(1)).first()
+        if asked:
+            ids.append(str(workspace_id))
     sent = 0
     for workspace_id in ids:
         try:
