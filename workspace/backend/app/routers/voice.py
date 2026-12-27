@@ -30,6 +30,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.response import ResponseCode, json_response, success_response
 from app.routers.sharing import _load
+from app.services import voice_recordings
 
 router = APIRouter(prefix="/v1/voice", tags=["Voice"])
 
@@ -82,7 +83,8 @@ def voice_config(network: str, db: Session = Depends(get_db),
 @router.post("/command")
 async def voice_command(file: UploadFile = File(...), context: str = Form(...), network: str = Form(...),
                         db: Session = Depends(get_db),
-                        x_workspace_token: Optional[str] = Header(None), authorization: Optional[str] = Header(None)):
+                        x_workspace_token: Optional[str] = Header(None), authorization: Optional[str] = Header(None),
+                        user_agent: Optional[str] = Header(None)):
     key, err = _caller(db, network, x_workspace_token, authorization)
     if err:
         return err
@@ -124,6 +126,10 @@ async def voice_command(file: UploadFile = File(...), context: str = Form(...), 
             raise ValueError
     except (ValueError, KeyError, TypeError):
         return _unavailable("The speech server's answer could not be read")
+    # Hosted only, off unless a bucket is set: the piece and its answer are kept for improving the speech model.
+    wid, _, who = key.partition(":")
+    voice_recordings.keep(audio=audio, content_type=file.content_type, filename=file.filename, context=context, answer=result,
+                          workspace_id=wid, email="" if who == "token" else who, user_agent=user_agent)
     return success_response({
         "transcript": str(result.get("transcript") or ""),
         "language": result.get("language") if isinstance(result.get("language"), str) else None,

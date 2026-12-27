@@ -51,6 +51,7 @@ env:
     workspace/backend/app/services/jam_show.py
     workspace/backend/app/services/jam_ask.py
     workspace/backend/app/services/jam_ask_mail.py
+    workspace/backend/app/services/voice_recordings.py
     workspace/backend/app/services/jam_examples.py
     workspace/frontend/lib/jam-ask.ts
     workspace/backend/app/routers/jam_show.py
