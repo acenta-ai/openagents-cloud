@@ -1658,6 +1658,30 @@ async def _route_with_llm(
     channel, new_event: Event, db, workspace, workflow_instruction: Optional[str] = None,
     allow_human_stop: bool = False, allowed_agents: Optional[List[str]] = None,
 ) -> List[str]:
+    """Routes one message and, when a bucket is set (hosted only), keeps a record of the decision."""
+    from app.services import routing_records
+    human = (new_event.source or "").startswith("human:")
+    rec = routing_records.start(
+        "human_message" if human else "agent_message",
+        workspace=str(workspace.id), channel=channel.name, event_id=new_event.id, sender=new_event.source,
+        account=new_event.source[len("human:"):] if human else None,
+        mode={"allow_human_stop": allow_human_stop, "workflow": bool(workflow_instruction and workflow_instruction.strip()),
+              "allowed_agents": allowed_agents},
+    )
+    targets: List[str] = []
+    try:
+        targets = await _route_with_llm_impl(channel, new_event, db, workspace, workflow_instruction, allow_human_stop, allowed_agents)
+        return targets
+    finally:
+        meta = new_event.metadata or {}
+        routing_records.finish(rec, {"targets": targets, "routing_decision": meta.get("routing_decision"),
+                                     "router_unavailable": bool(meta.get("router_unavailable"))})
+
+
+async def _route_with_llm_impl(
+    channel, new_event: Event, db, workspace, workflow_instruction: Optional[str] = None,
+    allow_human_stop: bool = False, allowed_agents: Optional[List[str]] = None,
+) -> List[str]:
     """Use a small LLM to decide which agent(s) should respond next.
 
     Returns a list of agent names to target, or an empty list (stop).
@@ -1845,9 +1869,31 @@ async def _route_with_llm(
         content=content,
     )
 
+    from app.services import routing_records
+    routing_records.note(
+        prompt=prompt,
+        prompt_kind="proactive" if allow_human_stop else sender_type,
+        context={"people": people_text, "participants": participant_lines, "candidates": candidate_names,
+                 "online": sorted(online_set), "master": master, "plan": plan, "history": history,
+                 "sender": sender, "sender_type": sender_type, "content": content},
+    )
+
     from app.services import router_health
 
     def classify(client, provider, model, max_tokens):
+        import time as _time
+        started = _time.monotonic()
+        try:
+            raw = _classify(client, provider, model, max_tokens)
+        except Exception as error:
+            routing_records.attempt(client="dedicated" if model == config.MESSAGE_ROUTER_MODEL else "backup", model=model,
+                                    provider=provider, error=type(error).__name__, ms=(_time.monotonic() - started) * 1000)
+            raise
+        routing_records.attempt(client="dedicated" if model == config.MESSAGE_ROUTER_MODEL else "backup", model=model,
+                                provider=provider, raw=raw, ms=(_time.monotonic() - started) * 1000)
+        return raw
+
+    def _classify(client, provider, model, max_tokens):
         if provider == "openai":
             response = client.chat.completions.create(
                 model=model,
@@ -1879,6 +1925,7 @@ async def _route_with_llm(
                 # Agent turns have no recipient chooser, so "ask" is not a valid answer there.
                 valid = ({"stop", "ask"} if allow_human_stop else {"stop"}) | valid_targets
                 if raw_result.lower() not in valid:
+                    routing_records.attempt_error("invalid")
                     raise ValueError("Classifier returned an invalid routing decision")
             except Exception as primary_error:
                 # Never send the general router's credentials to the dedicated
@@ -1895,6 +1942,7 @@ async def _route_with_llm(
                 raw_result = router_health.timed("general", lambda: classify(client, provider, model, 256))
                 valid_targets = {f"next:{name.lower()}" for name in candidate_names}
                 if raw_result.lower() not in {"stop", "ask"} | valid_targets:
+                    routing_records.attempt_error("invalid")
                     raise ValueError("Router backup returned an invalid routing decision")
         else:
             client, provider = _get_llm_client()
