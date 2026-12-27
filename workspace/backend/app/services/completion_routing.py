@@ -6,6 +6,7 @@ completion decisions with their persistence; no schema or background job needed.
 import asyncio
 import json
 import logging
+import time
 
 from sqlalchemy import func, select
 from app.config import config
@@ -13,6 +14,7 @@ from app.models import Channel, ChannelMember, EventRecord, WorkspaceMember
 from app.services.thread_activity import sender_email
 from app.services.thread_agent_requests import request_access
 from app.services.thread_collaboration import instruction_blocks
+from app.services import routing_records
 
 logger = logging.getLogger(__name__)
 
@@ -84,22 +86,37 @@ async def decide(context):
         return {'action': 'wait', 'reason': 'Automatic continuation is unavailable.'}
     prompt = PROMPT + json.dumps(context, ensure_ascii=False)
 
+    from app.services import routing_records
+    routing_records.note(prompt=prompt, context=context)
+
     async def call_model(client, provider, model, max_tokens):
         client = client.with_options(max_retries=0, timeout=15)
         args = dict(model=model, max_tokens=max_tokens, temperature=0,
                     messages=[{'role': 'user', 'content': prompt}])
+        which = 'dedicated' if dedicated and model == config.MESSAGE_ROUTER_MODEL else 'backup'
+        started = time.monotonic()
         # Each attempt is bounded while the channel lock is held.
-        if provider == 'openai':
-            if model.lower().startswith('deepseek'):
-                args['extra_body'] = {'thinking': {'type': 'disabled'}}
-            response = await asyncio.to_thread(client.chat.completions.create, **args, timeout=15)
-            raw = response.choices[0].message.content
-        else:
-            response = await asyncio.to_thread(client.messages.create, **args, timeout=15)
-            raw = _anthropic_text(response)
-        result = json.loads(raw)
-        if not isinstance(result, dict) or result.get('action') not in ('next', 'ask', 'wait', 'stop'):
-            raise ValueError('invalid decision')
+        try:
+            if provider == 'openai':
+                if model.lower().startswith('deepseek'):
+                    args['extra_body'] = {'thinking': {'type': 'disabled'}}
+                response = await asyncio.to_thread(client.chat.completions.create, **args, timeout=15)
+                raw = response.choices[0].message.content
+            else:
+                response = await asyncio.to_thread(client.messages.create, **args, timeout=15)
+                raw = _anthropic_text(response)
+        except Exception as error:
+            routing_records.attempt(client=which, model=model, provider=provider, error=type(error).__name__,
+                                    ms=(time.monotonic() - started) * 1000)
+            raise
+        routing_records.attempt(client=which, model=model, provider=provider, raw=raw, ms=(time.monotonic() - started) * 1000)
+        try:
+            result = json.loads(raw)
+            if not isinstance(result, dict) or result.get('action') not in ('next', 'ask', 'wait', 'stop'):
+                raise ValueError('invalid decision')
+        except ValueError:
+            routing_records.attempt_error('invalid')
+            raise
         return result
 
     try:
@@ -214,9 +231,13 @@ async def completion_targets(db, workspace, channel, event):
     trace = {'root_id': root.id, 'step': state.get('steps', 0)}
     meta['orchestration'] = trace
 
+    record = None
+
     def finish(action, reason, **extra):
         trace.update(action=action, reason=reason, **extra)
         root.metadata_ = {**(root.metadata_ or {}), 'orchestration_state': state}
+        if record is not None:
+            routing_records.finish(record, {'action': action, 'reason': reason, **extra})
         return []
 
     pending = [name for name in (trigger.metadata_ or {}).get('target_agents', [])
@@ -238,6 +259,9 @@ async def completion_targets(db, workspace, channel, event):
     if state.get('steps', 0) >= config.COMPLETION_ROUTING_MAX_HANDOFFS:
         decision = {'action': 'ask', 'reason': 'Reached the automatic handoff limit. Choose an agent to continue.'}
     else:
+        # Hosted only, off unless a bucket is set: the decision and everything the model saw are kept.
+        record = routing_records.start('completion', workspace=str(workspace.id), channel=channel.name, event_id=event.id,
+                                       root_id=root.id, completed_by=sender, step=state.get('steps', 0), account=requester)
         decision = await decide({
             'request': message_data(root), 'completed_by': sender, 'latest_result': message_data(event),
             'history': [message_data(item, 2000) for item in reversed(recent)],
