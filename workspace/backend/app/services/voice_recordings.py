@@ -12,6 +12,10 @@ Off unless VOICE_RECORD_BUCKET is set. Settings:
     VOICE_RECORD_PREFIX                      folder in the bucket (default "dictation")
     VOICE_RECORD_ONLY                        comma separated emails; when set, only these accounts are kept
 
+A recording that is obviously empty is not kept: no audio at all, or under a
+second of audio with nothing heard in it. Longer recordings are kept even when
+nothing was heard, because that is where the recogniser's misses show.
+
 Storing happens after the answer has gone back and never fails a dictation.
 Objects are laid out by day:
     <prefix>/2026/12/27/20261227T101502Z-<id>.ogg   the audio as the client sent it
@@ -28,6 +32,7 @@ from typing import Optional
 logger = logging.getLogger(__name__)
 
 _client = None
+SHORTEST_KEPT_SECONDS = 1.0   # shorter than this with no text is a slip of the switch or the tail after a cut, not a recording
 _EXT = {"audio/ogg": "ogg", "audio/wav": "wav", "audio/x-wav": "wav", "audio/webm": "webm", "audio/mp4": "m4a", "audio/mpeg": "mp3"}
 
 
@@ -72,6 +77,9 @@ def keep(*, audio: bytes, content_type: Optional[str], filename: Optional[str], 
          workspace_id: str, email: str, user_agent: Optional[str], now: Optional[datetime] = None) -> Optional[str]:
     """Stores one dictated piece in the background. -> the object name without its ending, or None when nothing is kept."""
     if not enabled() or not audio or not _wanted(email):
+        return None
+    seconds = answer.get("audio_seconds")
+    if isinstance(seconds, (int, float)) and seconds < SHORTEST_KEPT_SECONDS and not str(answer.get("transcript") or "").strip():
         return None
     now = now or datetime.now(timezone.utc)
     ctype = (content_type or "application/octet-stream").split(";")[0].strip().lower()
