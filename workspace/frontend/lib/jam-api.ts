@@ -378,6 +378,13 @@ export interface JamCredits {
   pricesPerMillion?: Record<string, number> | null;
 }
 
+/** The short name of this jam's owner page when the signed-in person owns the jam, else null (the server says nothing more). */
+export async function fetchOwnedJamSlug(token: string, idToken: string, options: GuestApiOptions = {}): Promise<string | null> {
+  const data = await request<{ slug?: string | null }>(url(`/v1/guest-links/public/${encodeURIComponent(token)}/owner-page`, options),
+    { method: 'GET', headers: { Authorization: `Bearer ${idToken}` } }, options);
+  return typeof data?.slug === 'string' && data.slug ? data.slug : null;
+}
+
 /** The signed-in person's credits. Rejects when signed out (401) or the provider can't be reached (503). */
 export async function fetchJamCredits(idToken: string, options: GuestApiOptions = {}): Promise<JamCredits> {
   const data = await request<Partial<JamCredits>>(url('/v1/jam/credits', options), { method: 'GET', headers: { Authorization: `Bearer ${idToken}` } }, options);

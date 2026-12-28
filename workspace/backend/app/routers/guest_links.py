@@ -468,6 +468,15 @@ def describe_link(token: str, db: Session = Depends(get_db), x_guest_session: Op
         return _fail(e)
 
 
+@router.get("/guest-links/public/{token}/owner-page")
+def owner_way_in(token: str, db: Session = Depends(get_db), authorization: Optional[str] = Header(None)):
+    """The jam's owner, signed in and on the link everyone gets: the address of their owner page."""
+    try:
+        return _ok(svc.owner_way_in(db, token, authorization))
+    except svc.LinkError as e:
+        return _fail(e)
+
+
 @router.post("/guest-links/public/{token}/guests")
 def create_guest(token: str, body: GuestCreate, db: Session = Depends(get_db),
                  authorization: Optional[str] = Header(None)):

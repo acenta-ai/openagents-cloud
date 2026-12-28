@@ -2743,6 +2743,16 @@ export const messages: Messages = {
     accessLink: '任何拥有链接的人',
     accessInvited: '仅限受邀者',
   },
+  jamOwnerWayIn: {
+    yours: '这是你的 Jam。',
+    visitorView: '你现在看到的是访客页面。',
+    open: '进入管理页',
+    notYours: '当前账号不是这个 Jam 的所有者。如果你是用另一个账号创建的，请用那个账号登录；也可以用创建时拿到的私密所有者链接打开。',
+    dismiss: '关闭',
+    signIn: '这是你的 Jam？登录',
+    signInShort: '所有者？',
+    signInHint: '这个 Jam 是你创建的？登录后进入管理页：设置、分享，以及访客问过的问题。',
+  },
   shareJam: {
     saveToJams: '保存到我的 Jam',
     saveToJamsBody: '它仍是一个 Jam（这段对话、它的智能体和访客链接），列在“我的 Jam”中。',

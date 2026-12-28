@@ -143,6 +143,10 @@ interface GuestThreadViewProps {
   ownerPanel?: ReactNode;
   /** A strip at the top of the conversation (owner page: "not saved yet", phone warning). */
   topBanner?: ReactNode;
+  /** A strip across the whole page under the header (the owner on the visitor page: the way to their own page). */
+  pageBanner?: ReactNode;
+  /** In the header where the account button would be, while nobody is signed in. */
+  headerSignedOut?: ReactNode;
   /** Owner page: the owner chose what visitors see first (the jam's cover). An artifact; `'auto'`: no
    *  choice, so the jam opens on its notes, or without notes on its main artifact; `'none'`: nothing opens. */
   onPinChange?: (ref: PinnedArtifact | 'auto' | 'none') => void;
@@ -207,7 +211,7 @@ function selectionForPin(pin: PinnedArtifact | null | undefined, resources: Shar
 /** Under a dollar left: the account row turns amber before a request is refused. */
 const LOW_CREDITS_MICROS = 1_000_000;
 
-export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle', onLoadOlder, viewer = 'guest', guest = null, nameRequest = null, sendTick, send, retry, cancelQueued, join, cancelName, headerActions, visitors = null, headerPrimary, onShare, requests, decisions, onDecide, resourceSource = null, removed = false, ownerPanel, topBanner, onPinChange, pinStorageKey, preview = false, agentActions, launcherCommand, onConnectAgent, onInvite, onUpdateWithAgent, onSignIn, loadCredits, onResendVerification, commentsClient, composerReplacement, visitorAsk, privateThread, account = null, onSignOut, addFromAgent = null, onEditDetails, frameClassName = 'h-dvh' }: GuestThreadViewProps) {
+export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle', onLoadOlder, viewer = 'guest', guest = null, nameRequest = null, sendTick, send, retry, cancelQueued, join, cancelName, headerActions, visitors = null, headerPrimary, onShare, requests, decisions, onDecide, resourceSource = null, removed = false, ownerPanel, topBanner, pageBanner, headerSignedOut, onPinChange, pinStorageKey, preview = false, agentActions, launcherCommand, onConnectAgent, onInvite, onUpdateWithAgent, onSignIn, loadCredits, onResendVerification, commentsClient, composerReplacement, visitorAsk, privateThread, account = null, onSignOut, addFromAgent = null, onEditDetails, frameClassName = 'h-dvh' }: GuestThreadViewProps) {
   const t = useT();
   const { formatNumber } = useFormatters();
   const isOwner = viewer === 'owner';
@@ -747,7 +751,9 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
             </button>
           </JamAccountMenu>
         )}
+        {!account && headerSignedOut}
       </header>
+      {pageBanner}
 
       <div className="flex min-h-0 flex-1">
         {/* Desktop: the open topic or artifact, under the two rows that list them. */}

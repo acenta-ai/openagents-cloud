@@ -693,6 +693,30 @@ def describe(db: Session, token: str, session: Optional[str], authorization: Opt
     }
 
 
+def owner_way_in(db: Session, token: str, authorization: Optional[str]) -> dict:
+    """The owner's page of this jam, for its owner arriving by the link everyone gets.
+
+    {"slug": ...} when the signed-in account owns the jam (the same rule as My jams), else
+    {"slug": None}: nothing about who does own it. The slug is what My jams opens the owner page
+    by; the page still asks for the owner's sign-in. No owner credential is given out here.
+    """
+    _link, workspace, _channel = live_link(db, token, authorization)
+    nothing = {"slug": None}
+    share = (workspace.settings or {}).get("openagents_share")
+    if not authorization or not isinstance(share, dict) or share.get("moved_to"):
+        return nothing
+    from app.access import resolve_current_user
+    from app.models import WorkspaceMembership
+    user = resolve_current_user(db, authorization)
+    if user is None:
+        return nothing
+    email = user.email.strip().lower()
+    owns = (workspace.creator_email or "").strip().lower() == email or db.execute(select(WorkspaceMembership.workspace_id).where(
+        WorkspaceMembership.workspace_id == str(workspace.id), WorkspaceMembership.user_id == user.id,
+        WorkspaceMembership.role.in_(("owner", "admin"))).limit(1)).first() is not None
+    return {"slug": workspace.slug} if owns else nothing
+
+
 def create_guest(db: Session, token: str, name: Optional[str], authorization: Optional[str] = None) -> dict:
     link, _workspace, _channel = live_link(db, token, authorization)
     if not link.can_post:

@@ -2772,6 +2772,16 @@ export const messages = {
     accessLink: 'Anyone with the link',
     accessInvited: 'Invite-only',
   },
+  jamOwnerWayIn: {
+    yours: 'This is your jam.',
+    visitorView: 'You are on the page visitors see.',
+    open: 'Open your owner page',
+    notYours: 'This account does not own this jam. If you made it with another account, sign in with that one; or open it from the private owner link you were given when it was made.',
+    dismiss: 'Dismiss',
+    signIn: 'Your jam? Sign in',
+    signInShort: 'Owner?',
+    signInHint: 'Made this jam? Sign in to open your owner page: settings, sharing, and what visitors asked.',
+  },
   shareJam: {
     saveToJams: 'Claim into my jams',
     saveToJamsBody: 'It stays a jam — this conversation, its agent and guest link — listed in My jams.',
