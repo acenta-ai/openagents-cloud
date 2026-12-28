@@ -1236,3 +1236,45 @@ it('opens the conversation with what the session covered: each topic with its ti
   await act(async () => { (page().querySelector('[data-jam-topic-ask]') as HTMLElement).click(); });
   expect((host.querySelector('[data-jam-panel] textarea') as HTMLTextAreaElement).value).toBe('jamPage.askAboutDraft:{"topic":"Winter hours"}');
 });
+
+it('tells a signed-in owner on the visitor link that the jam is theirs and shows the way to the owner page', async () => {
+  serve((url) => (url.includes('/owner-page') ? ok({ slug: 'a0d4fc41' }) : url.includes('/messages') ? ok({ messages: MESSAGES, hasMore: false }) : ok({ ...INFO, guest: null })));
+  await open();
+  const strip = host.querySelector('[data-jam-owner-way-in]');
+  expect(strip?.textContent).toContain('jamOwnerWayIn.yours');
+  expect(host.querySelector('[data-jam-owner-way-in-open] a, a[data-jam-owner-way-in-open]')?.getAttribute('href')).toBe('/jam/own/a0d4fc41');
+  // The question goes with the account's sign-in, and nobody signed in is offered to sign in as the owner instead.
+  const asked = fetchMock.mock.calls.find((call) => String(call[0]).includes('/owner-page'));
+  expect((asked?.[1]?.headers as Record<string, string>).Authorization).toBe('Bearer id-tok');
+  expect(host.querySelector('[data-jam-owner-sign-in]')).toBeNull();
+});
+
+it('shows a signed-in visitor of someone else’s jam nothing about owning it', async () => {
+  serve((url) => (url.includes('/owner-page') ? ok({ slug: null }) : url.includes('/messages') ? ok({ messages: MESSAGES, hasMore: false }) : ok({ ...INFO, guest: null })));
+  await open();
+  expect(host.querySelector('[data-jam-owner-way-in]')).toBeNull();
+  expect(host.querySelector('[data-jam-owner-way-in-other]')).toBeNull();
+});
+
+it('offers someone who is not signed in a way to sign in as the owner, and remembers why they left', async () => {
+  auth.value = { ...SIGNED_OUT };
+  const { goToCentralLogin } = await import('@/lib/auth-redirects');
+  (goToCentralLogin as ReturnType<typeof vi.fn>).mockClear();
+  serve((url) => (url.includes('/messages') ? ok({ messages: MESSAGES, hasMore: false }) : ok({ ...INFO, guest: null })));
+  await open();
+  expect(urls().some((url) => url.includes('/owner-page'))).toBe(false);
+  const entry = host.querySelector('[data-jam-owner-sign-in]') as HTMLButtonElement;
+  expect(entry.textContent).toContain('jamOwnerWayIn.signIn');
+  await act(async () => entry.click());
+  expect(goToCentralLogin).toHaveBeenCalled();
+  expect(sessionStorage.getItem('oa-jam-owner-intent:tok')).toBe('1');
+  sessionStorage.clear();
+});
+
+it('says so when someone signed in as the owner and the account does not own the jam', async () => {
+  sessionStorage.setItem('oa-jam-owner-intent:tok', '1');
+  serve((url) => (url.includes('/owner-page') ? ok({ slug: null }) : url.includes('/messages') ? ok({ messages: MESSAGES, hasMore: false }) : ok({ ...INFO, guest: null })));
+  await open();
+  expect(host.querySelector('[data-jam-owner-way-in-other]')?.textContent).toContain('jamOwnerWayIn.notYours');
+  expect(sessionStorage.getItem('oa-jam-owner-intent:tok')).toBeNull();
+});

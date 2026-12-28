@@ -18,6 +18,7 @@ import { useOpenAgentsAuth } from '@/lib/openagents-auth-context';
 import { guestResourceSource, type ShareResources } from '@/lib/share-resources';
 import { fetchJamCredits } from '@/lib/jam-api';
 import { resendVerificationEmail } from '@/lib/account-api';
+import { OwnerSignInEntry, OwnerWayInStrip, useOwnerWayIn } from './owner-way-in';
 import { GuestLinkState } from '@/components/guest-thread/guest-link-state';
 import { GuestThreadView } from '@/components/guest-thread/guest-thread-view';
 import { ContinueInWorkspace } from '@/components/guest-thread/continue-in-workspace';
@@ -93,6 +94,10 @@ export function SharedThread({ token, preview = false, appUrl, forkNow = false }
     return () => { gone = true; };
   }, [ownerProfileUrl]);
 
+  // The owner, arriving by the link everyone gets: told so, and shown the way to their own page.
+  const ownerWay = useOwnerWayIn(token, idToken, !preview && !loading && !!user);
+  const [ownerWayDismissed, setOwnerWayDismissed] = useState(false);
+
   if (thread.status !== 'ready' || !thread.info) {
     return (
       <GuestLinkState
@@ -158,6 +163,10 @@ export function SharedThread({ token, preview = false, appUrl, forkNow = false }
       )}
       visitors={visitors}
       headerPrimary={preview ? undefined : info.canFork ? forkButton : <ContinueInWorkspace token={token} />}
+      pageBanner={preview || ownerWayDismissed ? undefined : <OwnerWayInStrip way={ownerWay} onDismiss={() => setOwnerWayDismissed(true)} />}
+      headerSignedOut={preview || loading || user ? undefined : (
+        <OwnerSignInEntry token={token} onSignIn={() => { if (elsewhere) toApp(false); else goToCentralLogin(() => { void signIn(); }); }} />
+      )}
       composerReplacement={readOnly ? (info.canFork ? (
         <VisitorAskBox token={token} idToken={idToken} onSignUp={signUp} agent={info.owner.named !== false ? t('jamFork.personAgent', { name: shortName(profile?.displayName || info.owner.name) }) : agentName} authReady={!loading} startOpen={forkNow} free={askHere || !!info.freeFork} onAsk={askHere ? priv.ask : undefined} waiting={priv.busy}
           elsewhere={elsewhere && !askHere ? (ask?: string) => toApp(true, ask) : undefined} />

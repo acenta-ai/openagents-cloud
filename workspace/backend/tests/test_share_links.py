@@ -2053,3 +2053,19 @@ def test_the_owner_can_be_pinged_and_can_ping(client, db, no_push, monkeypatch):
     reply = client.post(f"/v1/guest-links/jam/messages?network={data['slug']}", headers={"X-Workspace-Token": data["token"]},
                         json={"content": "@Maya yes, go ahead"}).json()["data"]
     assert reply["metadata"]["jam_mentions"][0]["id"] == maya["guest"]["id"] and sent[-1][0] == "maya@guest-acct.test"
+
+
+def test_the_owner_on_the_link_everyone_gets_is_shown_the_way_to_their_page(client):
+    """A jam's owner who opens its guest link sees the guest page; signed in, they are told where their own page is."""
+    owner = _account("Alex", "alex@way-in.test")
+    data = _published(client, headers={"Authorization": f"Bearer {owner}"})
+    token = _token(data)
+    path = f"/v1/guest-links/public/{token}/owner-page"
+    mine = client.get(path, headers={"Authorization": f"Bearer {owner}"})
+    assert mine.status_code == 200, mine.text
+    assert mine.json()["data"] == {"slug": data["slug"]} and f"/{data['slug']}?" in data["ownerUrl"]
+    # Anyone else, and nobody signed in, learn nothing.
+    other = _account("Maya", "maya@way-in.test")
+    assert client.get(path, headers={"Authorization": f"Bearer {other}"}).json()["data"] == {"slug": None}
+    assert client.get(path).json()["data"] == {"slug": None}
+    assert client.get("/v1/guest-links/public/no-such-link/owner-page", headers={"Authorization": f"Bearer {owner}"}).json()["code"] != 0
