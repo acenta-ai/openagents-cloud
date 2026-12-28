@@ -78,3 +78,15 @@ def test_a_bucket_failure_never_reaches_the_caller(monkeypatch):
             raise RuntimeError("bucket down")
     monkeypatch.setattr(vr, "_client", Broken())
     assert _keep() is not None
+
+
+def test_an_obviously_empty_recording_is_not_kept(monkeypatch):
+    s3 = _on(monkeypatch)
+    nothing = dict(ANSWER, transcript="")
+    assert _keep(answer=dict(nothing, audio_seconds=0.0)) is None
+    assert _keep(answer=dict(nothing, audio_seconds=0.79)) is None
+    assert s3.put == []
+    assert _keep(answer=dict(ANSWER, transcript="yes", audio_seconds=0.6)) is not None      # short, but something was said
+    assert _keep(answer=dict(nothing, audio_seconds=9.0)) is not None                       # long and empty: kept, the misses are here
+    assert _keep(answer={"transcript": "", "action": {"action": "none"}}) is not None       # a server that gives no length: kept
+    assert len(s3.put) == 6
