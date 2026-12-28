@@ -49,6 +49,32 @@ def _api_url() -> str:
     return os.environ.get("VOICE_API_URL", "").strip().rstrip("/")
 
 
+def _without_hints(context: str) -> Optional[str]:
+    """The same screen description with nothing for the recogniser to read as hints, or None when it had none."""
+    screen = json.loads(context)
+    if not any(screen.get(k) for k in ("recent_messages", "tiles", "other_threads", "agents")):
+        return None
+    screen.pop("recent_messages", None)
+    for k in ("tiles", "other_threads", "agents"):
+        if k in screen:
+            screen[k] = []
+    return json.dumps(screen, ensure_ascii=False)
+
+
+def _heard(upstream: "httpx.Response") -> Optional[dict]:
+    """The speech server's answer when it is one this route can pass on."""
+    if upstream.status_code != 200:
+        return None
+    try:
+        result = upstream.json()
+        action = result["action"]
+        if not isinstance(action, dict) or not isinstance(action.get("action"), str):
+            return None
+    except (ValueError, KeyError, TypeError):
+        return None
+    return result
+
+
 def _too_many(key: str) -> bool:
     now = time.monotonic()
     calls = _recent[key]
@@ -108,27 +134,38 @@ async def voice_command(file: UploadFile = File(...), context: str = Form(...), 
 
     api_key = os.environ.get("VOICE_API_KEY", "").strip()
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+    upload = (file.filename or "command.wav", audio, file.content_type or "audio/wav")
     try:
         async with httpx.AsyncClient(timeout=UPSTREAM_TIMEOUT) as client:
-            upstream = await client.post(
-                f"{base}/command", headers=headers,
-                files={"file": (file.filename or "command.wav", audio, file.content_type or "audio/wav")},
-                data={"context": context},
-            )
+            upstream = await client.post(f"{base}/command", headers=headers, files={"file": upload}, data={"context": context})
+            result = _heard(upstream)
+            # Given a thread's messages as hints, a recogniser can take a piece that starts in the middle of a sentence
+            # for no speech at all and answer with nothing: of 24 loud recordings that came back empty in production,
+            # 14 held 3 to 38 words each when asked again without hints. So an empty answer is asked once more, bare.
+            # A truly silent piece costs one more short call; whatever goes wrong with it, the first answer stands.
+            if result is not None and not str(result.get("transcript") or "").strip():
+                bare = _without_hints(context)
+                if bare is not None:
+                    try:
+                        again = _heard(await client.post(f"{base}/command", headers=headers, files={"file": upload}, data={"context": bare}))
+                    except httpx.HTTPError:
+                        again = None
+                    if again is not None and str(again.get("transcript") or "").strip():
+                        result = again
     except httpx.HTTPError:
         return _unavailable("The speech server did not answer")
     if upstream.status_code != 200:
         return _unavailable(f"The speech server answered {upstream.status_code}")
-    try:
-        result = upstream.json()
-        action = result["action"]
-        if not isinstance(action, dict) or not isinstance(action.get("action"), str):
-            raise ValueError
-    except (ValueError, KeyError, TypeError):
+    if result is None:
         return _unavailable("The speech server's answer could not be read")
+    action = result["action"]
     # Hosted only, off unless a bucket is set: the piece and its answer are kept for improving the speech model.
+    # When the answer is the one asked again without hints, the record says so: with the hints, nothing was heard.
+    first = _heard(upstream) or {}
+    bare_answer = bool(str(result.get("transcript") or "").strip()) and not str(first.get("transcript") or "").strip()
     wid, _, who = key.partition(":")
-    voice_recordings.keep(audio=audio, content_type=file.content_type, filename=file.filename, context=context, answer=result,
+    voice_recordings.keep(audio=audio, content_type=file.content_type, filename=file.filename, context=context,
+                          answer=dict(result, without_hints=True) if bare_answer else result,
                           workspace_id=wid, email="" if who == "token" else who, user_agent=user_agent)
     return success_response({
         "transcript": str(result.get("transcript") or ""),

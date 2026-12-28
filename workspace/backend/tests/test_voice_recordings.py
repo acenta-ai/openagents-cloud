@@ -90,3 +90,29 @@ def test_an_obviously_empty_recording_is_not_kept(monkeypatch):
     assert _keep(answer=dict(nothing, audio_seconds=9.0)) is not None                       # long and empty: kept, the misses are here
     assert _keep(answer={"transcript": "", "action": {"action": "none"}}) is not None       # a server that gives no length: kept
     assert len(s3.put) == 6
+
+
+def test_the_record_says_when_the_text_came_from_asking_again_without_hints(client, workspace, monkeypatch):
+    """The router asks again, bare, when the hints got nothing; the kept record must not pass that off as a first answer."""
+    import httpx
+    from app.routers import voice
+
+    kept = []
+    monkeypatch.setattr(voice.voice_recordings, "keep", lambda **kw: kept.append(kw))
+    bodies = [{"transcript": "", "action": {"action": "none"}}, {"transcript": "and continue", "action": {"action": "dictate"}}]
+
+    class Upstream:
+        def __init__(self, *a, **kw): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def post(self, url, headers=None, files=None, data=None):
+            return httpx.Response(200, json=bodies.pop(0))
+
+    monkeypatch.setattr(voice.httpx, "AsyncClient", Upstream)
+    monkeypatch.setenv("VOICE_API_URL", "https://speech.example/v1/voice")
+    ctx = json.dumps({"tiles": [], "recent_messages": [{"who": "a", "text": "hello"}], "dictation": True})
+    r = client.post("/v1/voice/command", data={"context": ctx, "network": workspace["id"]},
+                    files={"file": ("command.wav", b"RIFFxxxx", "audio/wav")}, headers={"X-Workspace-Token": workspace["token"]})
+    assert r.status_code == 200 and r.json()["data"]["transcript"] == "and continue"
+    assert kept[0]["answer"]["without_hints"] is True
+    assert json.loads(kept[0]["context"])["recent_messages"]
