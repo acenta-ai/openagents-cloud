@@ -2766,7 +2766,6 @@ export const messages: Messages = {
     forks: 'Fork',
     questions: '提问',
     notPublished: '这个 Jam 还没有公开。拿到链接的人会在“对话”里发言，你在那里就能看到。公开后，这里会统计浏览和点赞，并收集访客的提问。',
-    publish: '公开',
     joined: { one: '{count} 人通过链接加入', other: '{count} 人通过链接加入' },
     questionsTitle: '访客问了什么',
     questionsLead: '访客在公开页面上向你的智能体提的问题，以及它的回答。只有你能看到。',

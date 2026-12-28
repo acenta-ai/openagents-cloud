@@ -2795,7 +2795,6 @@ export const messages = {
     forks: 'Forks',
     questions: 'Questions',
     notPublished: 'This jam is not published. People you gave the link to write in the conversation, and you see it there. Publish it to count views and likes and to collect visitors’ questions here.',
-    publish: 'Publish',
     joined: { one: '{count} person joined through the link', other: '{count} people joined through the link' },
     questionsTitle: 'What visitors asked',
     questionsLead: 'Asked of your agent on the published page, with its answers. Only you see this list.',

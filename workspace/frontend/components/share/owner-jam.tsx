@@ -368,7 +368,7 @@ function OwnerJamView({ slug, token, navigate }: { slug: string; token: string; 
         onDecide={jam.decide}
         ownerPanel={ownerPanel}
         topBanner={topBanner}
-        visitorsTab={{ count: questions.fresh || undefined, content: (
+        visitorsTab={{ count: questions.fresh || undefined, onShow: questions.markSeen, content: (
           <OwnerVisitorsPanel url={currentLink?.url ?? null} published={!!publicState.published} guestCount={guestCount} questions={questions} onPreview={openPreview} />
         ) }}
         launcherCommand={data.launcherCommand}

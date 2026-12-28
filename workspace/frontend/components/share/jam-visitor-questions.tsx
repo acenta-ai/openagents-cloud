@@ -22,7 +22,7 @@ function seenCount(slug: string): number {
   try { return Number(window.localStorage.getItem(SEEN + slug)) || 0; } catch { return 0; }
 }
 
-export interface VisitorQuestionsState { data: VisitorQuestions | null; failed: boolean; fresh: number; open: boolean; setOpen: (open: boolean) => void }
+export interface VisitorQuestionsState { data: VisitorQuestions | null; failed: boolean; fresh: number; open: boolean; setOpen: (open: boolean) => void; /** The owner is looking at the list (the Visitors tab): read it again, and nothing in it is new any more. */ markSeen: () => void }
 
 /** `on`: the jam is published. The list is read again every minute, and when the dialog opens. */
 export function useVisitorQuestions(creds: JamCredentials, on: boolean): VisitorQuestionsState {
@@ -39,15 +39,18 @@ export function useVisitorQuestions(creds: JamCredentials, on: boolean): Visitor
     return () => clearInterval(timer);
   }, [on, load]);
   const total = data?.total ?? 0;
-  const setOpen = useCallback((next: boolean) => {
-    setOpenState(next);
-    if (!next) return;
+  const markSeen = useCallback(() => {
+    if (!on) return;
     void load().then((now) => {
       const count = now?.total ?? total;
       setSeen(count);
       try { window.localStorage.setItem(SEEN + creds.slug, String(count)); } catch { /* this visit only */ }
     });
-  }, [load, total, creds.slug]);
+  }, [on, load, total, creds.slug]);
+  const setOpen = useCallback((next: boolean) => {
+    setOpenState(next);
+    if (next) markSeen();
+  }, [markSeen]);
   // The link in the owner's email (?questions=1) opens the list once the page is ready.
   const asked = useRef(false);
   useEffect(() => {
@@ -56,7 +59,7 @@ export function useVisitorQuestions(creds: JamCredentials, on: boolean): Visitor
     asked.current = true;
     setOpen(true);
   }, [on, setOpen]);
-  return { data, failed, fresh: Math.max(0, total - seen), open, setOpen };
+  return { data, failed, fresh: Math.max(0, total - seen), open, setOpen, markSeen };
 }
 
 /** Header button (under More on a narrow page): opens the list, with the count once there is one. */

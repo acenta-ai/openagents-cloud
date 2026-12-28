@@ -146,7 +146,7 @@ interface GuestThreadViewProps {
   /** A strip across the whole page under the header (the owner on the visitor page: the way to their own page). */
   pageBanner?: ReactNode;
   /** Owner page: a tab for what visitors see and what they did (views, likes, questions). `count`: what is new. */
-  visitorsTab?: { count?: number; content: ReactNode };
+  visitorsTab?: { count?: number; content: ReactNode; onShow?: () => void };
   /** In the header where the account button would be, while nobody is signed in. */
   headerSignedOut?: ReactNode;
   /** Owner page: the owner chose what visitors see first (the jam's cover). An artifact; `'auto'`: no
@@ -687,6 +687,8 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
   // The header says when the open file last changed; with none open, the most recently changed one.
   const shownFile = (!pickedTopic && openSelection?.kind === 'file' ? resources.files.find((f) => f.id === openSelection.id) : null)
     ?? resources.files.reduce<ShareFile | null>((best, f) => ((f.updatedAt ?? f.createdAt ?? '') > (best?.updatedAt ?? best?.createdAt ?? '') ? f : best), null);
+  const showVisitors = visitorsTab?.onShow;
+  useEffect(() => { if (tab === 'visitors') showVisitors?.(); }, [tab, showVisitors]);
   const tabs: { value: PanelTab; label: string; count?: number }[] = [
     ...(notesTab ? [{ value: 'notes' as const, label: t('jamWork.topics'), count: topics.length }] : []),
     { value: 'chat', label: t('jamPage.tabConversation') },

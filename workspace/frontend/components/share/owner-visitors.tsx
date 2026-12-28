@@ -13,7 +13,7 @@ function tokenOf(url: string | null): string | null {
   try { return new URL(url).pathname.split('/').filter(Boolean).pop() ?? null; } catch { return null; }
 }
 
-export function OwnerVisitorsPanel({ url, published, guestCount, questions, onPreview, onPublish, onSeePeople, active }: {
+export function OwnerVisitorsPanel({ url, published, guestCount, questions, onPreview }: {
   /** The link visitors open (null: sharing is off). */
   url: string | null;
   published: boolean;
@@ -21,10 +21,6 @@ export function OwnerVisitorsPanel({ url, published, guestCount, questions, onPr
   guestCount: number | null;
   questions: VisitorQuestionsState;
   onPreview: () => void;
-  onPublish?: () => void;
-  onSeePeople?: () => void;
-  /** The tab is showing: numbers are read then, and the questions count as seen. */
-  active?: boolean;
 }) {
   const t = useT();
   const [copied, setCopied] = useState(false);
@@ -35,7 +31,7 @@ export function OwnerVisitorsPanel({ url, published, guestCount, questions, onPr
     let live = true;
     fetchJamSocial(token, null).then((next) => { if (live) setSocial(next); }).catch(() => { /* the numbers stay empty */ });
     return () => { live = false; };
-  }, [published, token, active]);
+  }, [published, token, questions.data?.total]);
   const copy = async () => {
     if (!url) return;
     try { await navigator.clipboard.writeText(url); setCopied(true); window.setTimeout(() => setCopied(false), 1600); } catch { /* the address is on screen */ }
@@ -75,12 +71,13 @@ export function OwnerVisitorsPanel({ url, published, guestCount, questions, onPr
         ) : (
           <div className="flex flex-col items-start gap-2 rounded-lg border border-dashed px-3.5 py-3 text-[12.5px] text-muted-foreground" data-owner-visitors-private="">
             <span>{t('jamVisitors.notPublished')}</span>
-            {onPublish && <Button size="xs" variant="outline" className="bg-background" onClick={onPublish}>{t('jamVisitors.publish')}</Button>}
           </div>
         )}
-        <button type="button" onClick={onSeePeople} className="flex items-center gap-1.5 self-start rounded-sm text-[12.5px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" data-owner-visitors-people="">
-          <Users className="size-3.5" />{t('jamVisitors.joined', { count: guestCount ?? 0 })}
-        </button>
+        {guestCount !== null && (
+          <p className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground" data-owner-visitors-people="">
+            <Users className="size-3.5" />{t('jamVisitors.joined', { count: guestCount })}
+          </p>
+        )}
       </section>
 
       {published && (

@@ -694,3 +694,45 @@ it('asks for no cloud copy when the jam’s agent runs on the owner’s computer
   expect(copyCalls.length).toBe(1);
   expect(host.querySelector('[data-owner-agent-place]')).toBeNull();   // this test server answers 500: the block stays hidden
 });
+
+it('has a Visitors tab: the page visitors get, and for a jam that is not published, where to see what people wrote', async () => {
+  localStorage.clear();
+  serve(ownerServer(JAM, (url) => (url.includes('/v1/guest-links?') ? ok({ links: [LINK] }) : null)));
+  await open();
+  const tab = host.querySelector('[data-jam-tab="visitors"]') as HTMLElement;
+  expect(tab.textContent).toBe('jamPage.tabVisitors');
+  const panel = host.querySelector('[data-owner-visitors-slot] [data-owner-visitors]')!;
+  expect(panel.querySelector('[data-owner-visitors-url]')?.textContent).toBe(LINK.url.replace(/^https?:\/\//, ''));
+  expect(panel.querySelector('[data-owner-visitors-private]')?.textContent).toContain('jamVisitors.notPublished');
+  expect(panel.querySelector('[data-owner-visitors-numbers]')).toBeNull();
+  // Nothing about visitors is asked of the server for a jam that is not published.
+  expect(fetchMock.mock.calls.map((call) => String(call[0])).some((url) => url.includes('/visitor-questions') || url.includes('/jam/public/social/'))).toBe(false);
+  await act(async () => { (panel.querySelector('[data-owner-visitors-preview]') as HTMLElement).click(); });
+  expect((host.querySelector('[data-guest-preview-frame]') as HTMLIFrameElement).getAttribute('src')).toBe(`${window.location.origin}/jam/gtok?preview=1`);
+});
+
+it('shows the owner of a published jam what visitors did and asked, and opening the tab clears its count', async () => {
+  localStorage.clear();
+  const questions = { total: 2, visitors: 2, questions: [
+    { id: 'q1', visitor: 'v3f2a', signedIn: false, at: 1, question: 'Does it check tests?', answer: 'Yes, it runs them first.' },
+    { id: 'q2', visitor: 'v91c0', signedIn: true, at: 2, question: 'Which languages?', answer: '' },
+  ] };
+  serve(ownerServer({ ...JAM, share: { claimed: true, movedTo: null, published: true } }, (url) => (
+    url.includes('/v1/guest-links?') ? ok({ links: [LINK] })
+      : url.includes('/visitor-questions') ? ok(questions)
+        : url.includes('/jam/public/social/') ? ok({ views: 214, likes: 12, forks: 3, liked: false }) : null)));
+  await open();
+  await wait(20);
+  const tab = host.querySelector('[data-jam-tab="visitors"]') as HTMLElement;
+  expect(tab.textContent).toBe('jamPage.tabVisitors2');
+  const panel = host.querySelector('[data-owner-visitors]')!;
+  const numbers = Object.fromEntries([...panel.querySelectorAll('[data-owner-visitors-number]')].map((box) => [box.getAttribute('data-owner-visitors-number'), box.querySelector('span')!.textContent]));
+  expect(numbers).toEqual({ views: '214', likes: '12', forks: '3', questions: '2' });
+  expect(fetchMock.mock.calls.map((call) => String(call[0])).some((url) => url.includes('/jam/public/social/gtok'))).toBe(true);
+  expect([...panel.querySelectorAll('[data-jam-visitor-question]')].map((q) => q.getAttribute('data-jam-visitor-question'))).toEqual(['q1', 'q2']);
+  expect(panel.textContent).toContain('Does it check tests?');
+  await act(async () => { tab.click(); });
+  await wait(20);
+  expect(tab.textContent).toBe('jamPage.tabVisitors');
+  expect(localStorage.getItem('oa-jam-questions-seen:alex-share')).toBe('2');
+});
