@@ -94,6 +94,8 @@ def keep(*, audio: bytes, content_type: Optional[str], filename: Optional[str], 
         "at": now.isoformat(),
         "audio": {"object": f"{base}.{ext}", "content_type": ctype, "bytes": len(audio), "seconds": answer.get("audio_seconds")},
         "transcript": str(answer.get("transcript") or ""),
+        # True when the context's hints got an empty answer and this transcript came from asking again without them.
+        "without_hints": bool(answer.get("without_hints")),
         "language": answer.get("language"),
         "ms": answer.get("ms") if isinstance(answer.get("ms"), dict) else None,
         "context": screen,                       # what the recogniser was given as hints, exactly as sent
