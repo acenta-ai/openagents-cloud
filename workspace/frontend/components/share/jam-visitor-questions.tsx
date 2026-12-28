@@ -22,7 +22,7 @@ function seenCount(slug: string): number {
   try { return Number(window.localStorage.getItem(SEEN + slug)) || 0; } catch { return 0; }
 }
 
-export interface VisitorQuestionsState { data: VisitorQuestions | null; failed: boolean; fresh: number; open: boolean; setOpen: (open: boolean) => void }
+export interface VisitorQuestionsState { data: VisitorQuestions | null; failed: boolean; fresh: number; open: boolean; setOpen: (open: boolean) => void; /** The owner is looking at the list (the Visitors tab): read it again, and nothing in it is new any more. */ markSeen: () => void }
 
 /** `on`: the jam is published. The list is read again every minute, and when the dialog opens. */
 export function useVisitorQuestions(creds: JamCredentials, on: boolean): VisitorQuestionsState {
@@ -39,15 +39,18 @@ export function useVisitorQuestions(creds: JamCredentials, on: boolean): Visitor
     return () => clearInterval(timer);
   }, [on, load]);
   const total = data?.total ?? 0;
-  const setOpen = useCallback((next: boolean) => {
-    setOpenState(next);
-    if (!next) return;
+  const markSeen = useCallback(() => {
+    if (!on) return;
     void load().then((now) => {
       const count = now?.total ?? total;
       setSeen(count);
       try { window.localStorage.setItem(SEEN + creds.slug, String(count)); } catch { /* this visit only */ }
     });
-  }, [load, total, creds.slug]);
+  }, [on, load, total, creds.slug]);
+  const setOpen = useCallback((next: boolean) => {
+    setOpenState(next);
+    if (next) markSeen();
+  }, [markSeen]);
   // The link in the owner's email (?questions=1) opens the list once the page is ready.
   const asked = useRef(false);
   useEffect(() => {
@@ -56,7 +59,7 @@ export function useVisitorQuestions(creds: JamCredentials, on: boolean): Visitor
     asked.current = true;
     setOpen(true);
   }, [on, setOpen]);
-  return { data, failed, fresh: Math.max(0, total - seen), open, setOpen };
+  return { data, failed, fresh: Math.max(0, total - seen), open, setOpen, markSeen };
 }
 
 /** Header button (under More on a narrow page): opens the list, with the count once there is one. */
@@ -159,6 +162,21 @@ export function VisitorQuestionsDialog({ state, creds, examples, onExamples }: {
         </DialogHeader>
         <DialogBody className="flex max-h-[62dvh] flex-col gap-3 overflow-y-auto">
           {creds && examples && onExamples && <ExampleQuestionsEditor creds={creds} examples={examples} onChange={onExamples} />}
+          <VisitorQuestionList state={state} />
+        </DialogBody>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** The questions and the agent's answers, newest first: in the dialog and on the owner page's Visitors tab. */
+export function VisitorQuestionList({ state, limit }: { state: VisitorQuestionsState; limit?: number }) {
+  const t = useT();
+  const { formatDateTime } = useFormatters();
+  const data = state.data;
+  const shown = limit && data ? data.questions.slice(0, limit) : data?.questions;
+  return (
+    <>
           {data && data.total > 0 && (
             <p className="text-[13px] font-medium text-foreground" data-jam-visitor-questions-total={data.total}>
               {t('jamFork.visitorQuestionsCount', { count: data.total })} {t('jamFork.visitorQuestionsFrom', { count: data.visitors })}
@@ -166,7 +184,7 @@ export function VisitorQuestionsDialog({ state, creds, examples, onExamples }: {
           )}
           {!data && state.failed && <p className="text-[13px] text-destructive" role="alert">{t('jamFork.visitorQuestionsFailed')}</p>}
           {data && data.total === 0 && <p className="rounded-lg border border-dashed px-4 py-6 text-center text-[13.5px] text-muted-foreground">{t('jamFork.visitorQuestionsNone')}</p>}
-          {data?.questions.map((q) => (
+          {shown?.map((q) => (
             <article key={q.id} className="rounded-lg border bg-card px-3.5 py-3" data-jam-visitor-question={q.id}>
               <p className="flex flex-wrap items-baseline gap-x-2 text-[12px] text-muted-foreground">
                 <span className="font-medium text-foreground/80">{t('jamFork.visitorQuestionsVisitor', { id: q.visitor.slice(1) })}</span>
@@ -180,8 +198,6 @@ export function VisitorQuestionsDialog({ state, creds, examples, onExamples }: {
               </div>
             </article>
           ))}
-        </DialogBody>
-      </DialogContent>
-    </Dialog>
+    </>
   );
 }

@@ -145,6 +145,8 @@ interface GuestThreadViewProps {
   topBanner?: ReactNode;
   /** A strip across the whole page under the header (the owner on the visitor page: the way to their own page). */
   pageBanner?: ReactNode;
+  /** Owner page: a tab for what visitors see and what they did (views, likes, questions). `count`: what is new. */
+  visitorsTab?: { count?: number; content: ReactNode; onShow?: () => void };
   /** In the header where the account button would be, while nobody is signed in. */
   headerSignedOut?: ReactNode;
   /** Owner page: the owner chose what visitors see first (the jam's cover). An artifact; `'auto'`: no
@@ -211,7 +213,7 @@ function selectionForPin(pin: PinnedArtifact | null | undefined, resources: Shar
 /** Under a dollar left: the account row turns amber before a request is refused. */
 const LOW_CREDITS_MICROS = 1_000_000;
 
-export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle', onLoadOlder, viewer = 'guest', guest = null, nameRequest = null, sendTick, send, retry, cancelQueued, join, cancelName, headerActions, visitors = null, headerPrimary, onShare, requests, decisions, onDecide, resourceSource = null, removed = false, ownerPanel, topBanner, pageBanner, headerSignedOut, onPinChange, pinStorageKey, preview = false, agentActions, launcherCommand, onConnectAgent, onInvite, onUpdateWithAgent, onSignIn, loadCredits, onResendVerification, commentsClient, composerReplacement, visitorAsk, privateThread, account = null, onSignOut, addFromAgent = null, onEditDetails, frameClassName = 'h-dvh' }: GuestThreadViewProps) {
+export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle', onLoadOlder, viewer = 'guest', guest = null, nameRequest = null, sendTick, send, retry, cancelQueued, join, cancelName, headerActions, visitors = null, headerPrimary, onShare, requests, decisions, onDecide, resourceSource = null, removed = false, ownerPanel, topBanner, pageBanner, headerSignedOut, visitorsTab, onPinChange, pinStorageKey, preview = false, agentActions, launcherCommand, onConnectAgent, onInvite, onUpdateWithAgent, onSignIn, loadCredits, onResendVerification, commentsClient, composerReplacement, visitorAsk, privateThread, account = null, onSignOut, addFromAgent = null, onEditDetails, frameClassName = 'h-dvh' }: GuestThreadViewProps) {
   const t = useT();
   const { formatNumber } = useFormatters();
   const isOwner = viewer === 'owner';
@@ -685,10 +687,13 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
   // The header says when the open file last changed; with none open, the most recently changed one.
   const shownFile = (!pickedTopic && openSelection?.kind === 'file' ? resources.files.find((f) => f.id === openSelection.id) : null)
     ?? resources.files.reduce<ShareFile | null>((best, f) => ((f.updatedAt ?? f.createdAt ?? '') > (best?.updatedAt ?? best?.createdAt ?? '') ? f : best), null);
+  const showVisitors = visitorsTab?.onShow;
+  useEffect(() => { if (tab === 'visitors') showVisitors?.(); }, [tab, showVisitors]);
   const tabs: { value: PanelTab; label: string; count?: number }[] = [
     ...(notesTab ? [{ value: 'notes' as const, label: t('jamWork.topics'), count: topics.length }] : []),
     { value: 'chat', label: t('jamPage.tabConversation') },
     ...(commentsTab ? [{ value: 'comments' as const, label: t('jamComments.title'), count: commentCount }] : []),
+    ...(isOwner && visitorsTab ? [{ value: 'visitors' as const, label: t('jamPage.tabVisitors'), count: visitorsTab.count }] : []),
     { value: 'agents', label: t('jamPage.tabAgents', { count: info.agents.length }) },
     { value: 'people', label: t('jamPage.tabPeople'), count: people.length },
     ...(isOwner && ownerPanel ? [{ value: 'owner' as const, label: t('jamPage.tabSharing') }] : []),
@@ -948,6 +953,11 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
             </div>
           )}
           {/* The other tabs stay mounted (their state, and an owner's settings, survive a look at the conversation). */}
+          {isOwner && visitorsTab && (
+            <div role="tabpanel" id="jam-panel-visitors" aria-labelledby="jam-tab-visitors" hidden={tab !== 'visitors'} className={cn('min-h-0 flex-1 overflow-y-auto p-4', tab !== 'visitors' && 'hidden')} data-owner-visitors-slot="">
+              {visitorsTab.content}
+            </div>
+          )}
           <div role="tabpanel" id="jam-panel-agents" aria-labelledby="jam-tab-agents" hidden={tab !== 'agents'} className={cn('min-h-0 flex-1 overflow-y-auto', tab !== 'agents' && 'hidden')}>
             <SharePanelList part="agents" {...sidebarProps} />
           </div>
@@ -987,7 +997,7 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
   );
 }
 
-type PanelTab = 'notes' | 'chat' | 'comments' | 'agents' | 'people' | 'owner';
+type PanelTab = 'notes' | 'chat' | 'comments' | 'visitors' | 'agents' | 'people' | 'owner';
 
 // ── Sidebar ──
 

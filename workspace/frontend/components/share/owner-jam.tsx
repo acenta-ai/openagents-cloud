@@ -10,6 +10,7 @@ import { BookmarkPlus, ChevronRight, ExternalLink, Pencil, ShieldAlert } from 'l
 import type { PinnedArtifact } from '@/lib/guest-thread-api';
 import { DismissibleStrip, GuestPreviewDialog, OwnerPanel, SaveCard, guestPreviewUrl, useDismissed } from './owner-panel';
 import { OwnerCopyCard, ownerCopyClient } from './owner-copy';
+import { OwnerVisitorsPanel } from './owner-visitors';
 import { VisitorQuestionsButton, VisitorQuestionsDialog, VisitorQuestionsStrip, useVisitorQuestions } from './jam-visitor-questions';
 import { OwnerAgentPlace, agentPlaceClient } from './owner-agent-place';
 import { OwnerDetailsDialog } from './owner-details-dialog';
@@ -367,6 +368,9 @@ function OwnerJamView({ slug, token, navigate }: { slug: string; token: string; 
         onDecide={jam.decide}
         ownerPanel={ownerPanel}
         topBanner={topBanner}
+        visitorsTab={{ count: questions.fresh || undefined, onShow: questions.markSeen, content: (
+          <OwnerVisitorsPanel url={currentLink?.url ?? null} published={!!publicState.published} guestCount={guestCount} questions={questions} onPreview={openPreview} />
+        ) }}
         launcherCommand={data.launcherCommand}
         onConnectAgent={openConnect}
         onInvite={() => openSettings('access')}
