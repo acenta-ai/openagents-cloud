@@ -13,6 +13,11 @@ from app.services import jam_public as public
 
 router = APIRouter(prefix="/v1/jam/public", tags=["share"], dependencies=[Depends(jam_analytics.remember)])
 
+# The avatar and the cover are public pictures. A page that draws them on a canvas (the Jam app
+# inside the mobile app, served from the phone itself) fetches them as data, which the browser
+# only allows with this header; the origin list does not cover such a page.
+_ANY_PAGE = {"Access-Control-Allow-Origin": "*"}
+
 
 def _run(db, work, cache: Optional[Response] = None):
     try:
@@ -49,7 +54,7 @@ def avatar(key: str, db: Session = Depends(get_db)):
     found = public.avatar(db, key)
     if found is None:
         return Response(status_code=404, headers={"Cache-Control": "public, max-age=300"})
-    return Response(content=found[1], media_type=found[0], headers={"Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff"})
+    return Response(content=found[1], media_type=found[0], headers={"Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff", **_ANY_PAGE})
 
 
 # ── Cover image (services/jam_cover) ───────────────────────────────────────
@@ -65,7 +70,7 @@ def cover(token: str, db: Session = Depends(get_db)):
     if found is None:
         return Response(status_code=404, headers={"Cache-Control": "public, max-age=60"})
     # The address carries the cover's version, so one address always means one picture.
-    return Response(content=found, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff"})
+    return Response(content=found, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff", **_ANY_PAGE})
 
 
 @router.put("/cover")
