@@ -2417,6 +2417,9 @@ def test_the_owner_sets_replaces_and_removes_a_cover_image(client, db, cloud, no
     view = client.put(f"/v1/jam/public/cover?network={network}", json={"image": _picture()}, headers=owner).json()["data"]
     assert view["cover"].startswith(f"https://api.test/v1/jam/public/cover/{token}?v=") and view["published"] is False
     served = client.get(f"/v1/jam/public/cover/{token}")
+    # A page served from the phone (the Jam app in the mobile app) draws the cover on a canvas, so it reads it
+    # as data: the answer itself allows any page, whatever the origin list says.
+    assert served.headers["access-control-allow-origin"] == "*"
     assert served.status_code == 200 and served.headers["content-type"] == "image/jpeg"
     assert Image.open(io.BytesIO(served.content)).size == (1200, 630)
     # Published: the cover is on the link preview's card and on the jam's card in the feed.
