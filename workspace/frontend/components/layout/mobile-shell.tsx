@@ -2,7 +2,7 @@
 import { ArtifactPanel } from '@/components/artifacts/artifact-panel';
 import { AgentProfilePanel } from '@/components/agents/agent-profile-panel';
 import { AgentDirectoryView } from '@/components/agents/agent-directory-view';
-import { BrowserView } from '@/components/browser/browser-view';
+import { ComputersView } from '@/components/computers/computers-view';
 import { ChatView } from '@/components/chat/chat-view';
 import { ConnectAgentView } from '@/components/connect/connect-agent-view';
 import { FirstRunOnboarding } from '@/components/connect/first-run-onboarding';
@@ -93,7 +93,7 @@ export function MobileShell({
           ) : viewMode === 'browser' ? (
             /* The cloud browser has no list pane: its tab strip is the tab switcher */
             <div className="relative h-full bg-background overflow-hidden">
-              <BrowserView />
+              <ComputersView />
             </div>
           ) : viewMode === 'threads' && showBrowserPreview ? (
             <div className="h-full overflow-hidden bg-background"><ArtifactPanel /></div>

@@ -4,7 +4,7 @@ import { useOnboardingSurface, useDismissOnboarding, useWelcomeSurface, useWelco
 import { isRoutineSession, isIssueWorkSession } from '@/lib/conversation-list';
 
 import {
-  BookOpen, Bot, CircleDot, CalendarClock, FileText, Globe, Inbox, MessageSquare, Sparkles, Waypoints,
+  BookOpen, Bot, CircleDot, CalendarClock, FileText, Monitor, Inbox, MessageSquare, Sparkles, Waypoints,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { UnreadBadge } from '@/components/ui/unread-badge';
@@ -73,7 +73,7 @@ export function NavMain({ onNavigate }: { onNavigate?: () => void }) {
     ...(hasAgents
       ? ([
           { mode: 'files', label: t('views.files'), icon: <FileText /> },
-          { mode: 'browser', label: t('views.browser'), icon: <Globe /> },
+          { mode: 'browser', label: t('views.browser'), icon: <Monitor /> },
           {
             mode: 'routines',
             label: t('views.routines'),

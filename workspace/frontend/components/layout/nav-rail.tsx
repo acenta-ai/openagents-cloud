@@ -4,7 +4,7 @@ import { ConnectAgentButton } from './connect-agent-button';
 import * as React from 'react';
 import Image from 'next/image';
 import {
-BookOpen,Bot,CircleDot,CalendarClock,FileText,Globe,
+BookOpen,Bot,CircleDot,CalendarClock,FileText,Monitor,
 Inbox,Mail,MessageSquare,Sparkles,Waypoints
 } from 'lucide-react';
 import {
@@ -95,7 +95,7 @@ export function NavRail() {
       urgent: true,
     },
     { mode: 'files', label: t('views.files'), icon: <FileText /> },
-    { mode: 'browser', label: t('views.browser'), icon: <Globe /> },
+    { mode: 'browser', label: t('views.browser'), icon: <Monitor /> },
     { mode: 'routines', label: t('views.routines'), icon: <CalendarClock /> },
     { mode: 'knowledge', label: t('views.knowledge'), icon: <BookOpen /> },
 

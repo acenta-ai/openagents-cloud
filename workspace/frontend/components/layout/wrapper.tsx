@@ -25,7 +25,7 @@ import { RoutineList } from '@/components/routines/routine-list';
 import { ChatView } from '@/components/chat/chat-view';
 import { FilePreview } from '@/components/files/file-preview';
 import { TrashView } from '@/components/files/trash-view';
-import { BrowserView } from '@/components/browser/browser-view';
+import { ComputersView } from '@/components/computers/computers-view';
 import { ConnectAgentView } from '@/components/connect/connect-agent-view';
 import { FirstRunOnboarding } from '@/components/connect/first-run-onboarding';
 import { AgentProfilePanel } from '@/components/agents/agent-profile-panel';
@@ -294,7 +294,7 @@ export function Wrapper() {
                   {filesSection === 'trash' ? <TrashView /> : <FilePreview />}
                 </Activity>
               )}
-              {visitedViews.current.has('browser') && <Activity mode={viewMode === 'browser' ? 'visible' : 'hidden'}><BrowserView /></Activity>}
+              {visitedViews.current.has('browser') && <Activity mode={viewMode === 'browser' ? 'visible' : 'hidden'}><ComputersView /></Activity>}
               {visitedViews.current.has('connect') && <Activity mode={viewMode === 'connect' ? 'visible' : 'hidden'}><ConnectAgentView /></Activity>}
               {visitedViews.current.has('issues') && <Activity mode={viewMode === 'issues' ? 'visible' : 'hidden'}><IssuesView /></Activity>}
               {visitedViews.current.has('workflows') && <Activity mode={viewMode === 'workflows' ? 'visible' : 'hidden'}><WorkflowsView /></Activity>}

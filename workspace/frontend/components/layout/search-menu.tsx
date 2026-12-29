@@ -4,7 +4,7 @@ import { searchMenuThreads } from '@/lib/conversation-list';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  BookOpen, Bot, CalendarClock, CircleDot, FileText, Globe, Inbox, MessageSquare, Search, Sparkles, Users, Waypoints,
+  BookOpen, Bot, CalendarClock, CircleDot, FileText, Monitor, Inbox, MessageSquare, Search, Sparkles, Users, Waypoints,
 } from 'lucide-react';
 import { useMe } from '@/hooks/use-me';
 import { canAccessSettingsSection } from '@/components/settings/admin-context';
@@ -74,7 +74,7 @@ export function SearchMenu({ iconOnly = false }: { iconOnly?: boolean } = {}) {
     { mode: 'threads', label: t('views.threads'), icon: <MessageSquare /> },
     { mode: 'issues', label: t('views.issues'), icon: <CircleDot /> },
     { mode: 'files', label: t('views.files'), icon: <FileText /> },
-    { mode: 'browser', label: t('views.browser'), icon: <Globe /> },
+    { mode: 'browser', label: t('views.browser'), icon: <Monitor /> },
     { mode: 'routines', label: t('views.routines'), icon: <CalendarClock /> },
     { mode: 'knowledge', label: t('views.knowledge'), icon: <BookOpen /> },
     { mode: 'inbox', label: t('views.inbox'), icon: <Inbox /> },
