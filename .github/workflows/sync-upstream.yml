@@ -39,6 +39,11 @@ env:
   # the run refuses to push a production tree that lacks any of them.
   CLOUD_LAYER_FILES: |
     workspace/backend/app/services/campaign.py
+    workspace/backend/app/services/acenta_computers.py
+    workspace/backend/app/routers/computers.py
+    workspace/backend/tests/test_acenta_computers.py
+    workspace/frontend/lib/computers-api.ts
+    workspace/frontend/components/computers/computers-view.tsx
     workspace/backend/app/services/analytics.py
     workspace/frontend/lib/posthog-config.ts
     workspace/frontend/lib/auth-bridge.ts
