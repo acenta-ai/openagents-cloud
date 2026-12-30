@@ -36,6 +36,9 @@ export interface JamPageActionsProps {
   url: string;
   /** The owner's way to carry on from any agent (the private line for it). */
   onContinue?: () => void;
+  /** Other words for that button: a guest of a private jam sends work in from their own agent. */
+  continueLabel?: string;
+  continueHint?: string;
   /** One button that stays in view: claim or move for the owner, fork for a reader. */
   primary?: ReactNode;
   /** Everything else the header used to hold. */
@@ -44,7 +47,7 @@ export interface JamPageActionsProps {
   onTogglePanel?: () => void;
 }
 
-export function JamPageActions({ comments, onComment, onShare, url, onContinue, primary, more, panelOpen, onTogglePanel }: JamPageActionsProps) {
+export function JamPageActions({ comments, onComment, onShare, url, onContinue, continueLabel, continueHint, primary, more, panelOpen, onTogglePanel }: JamPageActionsProps) {
   const t = useT();
   const [copied, setCopied] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -82,25 +85,26 @@ export function JamPageActions({ comments, onComment, onShare, url, onContinue, 
         <span className="max-sm:hidden">{copied ? t('jamPage.linkCopied') : t('jamPage.share')}</span>
       </Button>
       {onContinue && (
-        <Button size="sm" className="h-8 rounded-md bg-violet-700 px-[11px] text-white hover:bg-violet-800 max-md:hidden dark:bg-violet-400 dark:text-violet-950 dark:hover:bg-violet-300" onClick={onContinue} title={t('jamAgentUpdate.openHint')} data-jam-page-continue="">
-          {t('jamPage.continue')}
+        <Button size="sm" className="h-8 rounded-md bg-violet-700 px-[11px] text-white hover:bg-violet-800 max-md:hidden dark:bg-violet-400 dark:text-violet-950 dark:hover:bg-violet-300" onClick={onContinue} title={continueHint ?? t('jamAgentUpdate.openHint')} data-jam-page-continue="">
+          {continueLabel ?? t('jamPage.continue')}
         </Button>
       )}
       {primary}
-      {more && (
-        <Button variant="ghost" size="icon-sm" className="size-8 text-muted-foreground" aria-label={t('jamPage.more')} title={t('jamPage.more')} aria-haspopup="menu" aria-expanded={moreOpen}
+      {(more || onContinue) && (
+        // With nothing else under More, the menu is only where a narrow page keeps the agent button.
+        <Button variant="ghost" size="icon-sm" className={cn('size-8 text-muted-foreground', !more && 'md:hidden')} aria-label={t('jamPage.more')} title={t('jamPage.more')} aria-haspopup="menu" aria-expanded={moreOpen}
           onClick={() => setMoreOpen((now) => !now)} data-jam-page-more="">
           <MoreHorizontal />
         </Button>
       )}
       {/* Stays mounted while closed: a button in it may own a dialog that is open. */}
-      {more && (
-        <div className={cn('absolute right-0 top-[calc(100%+8px)] z-40 flex min-w-44 flex-col items-stretch gap-2 rounded-md border bg-popover p-3 text-popover-foreground shadow-lg [&_[data-slot=button]]:justify-start [&_[data-slot=button]]:px-[11px] [&_[data-slot=button]]:!inline-flex', !moreOpen && 'hidden')}
+      {(more || onContinue) && (
+        <div className={cn(!more && 'md:hidden', 'absolute right-0 top-[calc(100%+8px)] z-40 flex min-w-44 flex-col items-stretch gap-2 rounded-md border bg-popover p-3 text-popover-foreground shadow-lg [&_[data-slot=button]]:justify-start [&_[data-slot=button]]:px-[11px] [&_[data-slot=button]]:!inline-flex', !moreOpen && 'hidden')}
           role="menu" aria-label={t('jamPage.more')} data-jam-page-more-menu="">
           {onContinue && (
             // In a wrapper: the menu forces its buttons to show, which would beat a hidden class on the button itself.
             <div className="flex flex-col md:hidden">
-              <Button variant="outline" size="sm" onClick={() => { setMoreOpen(false); onContinue(); }} data-jam-page-continue="menu">{t('jamPage.continue')}</Button>
+              <Button variant="outline" size="sm" onClick={() => { setMoreOpen(false); onContinue(); }} data-jam-page-continue="menu">{continueLabel ?? t('jamPage.continue')}</Button>
             </div>
           )}
           {more}
@@ -116,20 +120,12 @@ export function JamPageActions({ comments, onComment, onShare, url, onContinue, 
   );
 }
 
-/** Under the work: ask about it (opens the conversation), and for a reader, where the page came from. */
-export function JamPageFoot({ agent, showAsk, onAsk, visitor, askBox }: { agent: string | null; showAsk: boolean; onAsk: () => void; visitor: boolean; /** A published jam's own ask box (its owner's picture, an open box), in place of the button. */ askBox?: ReactNode }) {
+/** Under the work: ask about it (opens the conversation). */
+export function JamPageFoot({ agent, showAsk, onAsk, askBox }: { agent: string | null; showAsk: boolean; onAsk: () => void; /** A published jam's own ask box (its owner's picture, an open box), in place of the button. */ askBox?: ReactNode }) {
   const t = useT();
-  if (!showAsk && !visitor) return null;
+  if (!showAsk) return null;
   return (
-    <div className={cn('flex shrink-0 items-center gap-4 border-t bg-background px-4', askBox && showAsk ? 'min-h-[62px] py-2' : 'h-[54px]')} data-jam-page-foot="">
-      {visitor && (
-        <p className="shrink-0 text-[13px] text-muted-foreground">
-          {t('jamPage.madeWith')}{' '}
-          <a href="https://openagents.org/jam" target="_blank" rel="noreferrer" className="font-medium text-violet-700 underline-offset-4 hover:underline dark:text-violet-300" data-jam-page-made-with="">
-            {t('jamPage.showYours')} <span aria-hidden="true">→</span>
-          </a>
-        </p>
-      )}
+    <div className={cn('flex shrink-0 items-center gap-4 border-t bg-background px-4', askBox ? 'min-h-[62px] py-2' : 'h-[54px]')} data-jam-page-foot="">
       {showAsk && askBox && <div className="ml-auto flex w-[min(100%,640px)] min-w-0">{askBox}</div>}
       {showAsk && !askBox && (
         <button type="button" onClick={onAsk} data-jam-page-ask=""

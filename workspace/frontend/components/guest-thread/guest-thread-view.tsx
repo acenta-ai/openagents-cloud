@@ -743,7 +743,8 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
         </div>
         <JamPageActions comments={commentCount} onComment={commentsTab ? showComments : undefined}
           onShare={preview ? undefined : onShare} url={info.publicUrl || info.url || (typeof window === 'undefined' ? '' : `${window.location.origin}${window.location.pathname}`)}
-          onContinue={isOwner && !preview ? onUpdateWithAgent : undefined} primary={headerPrimary} more={notifyMenu ? <>{headerActions}<JamNotifyToggle state={notifications} /></> : headerActions}
+          onContinue={isOwner ? (preview ? undefined : onUpdateWithAgent) : addAction?.onClick}
+          continueLabel={isOwner ? undefined : t('jamAdd.headerButton')} continueHint={isOwner ? undefined : t('jamAdd.headerHint')} primary={headerPrimary} more={notifyMenu ? <>{headerActions}<JamNotifyToggle state={notifications} /></> : headerActions}
           panelOpen={panelOpen} onTogglePanel={twoSides ? () => setPanelOpen((now) => !now) : undefined} />
         {/* Who is signed in, on every tab: their picture and what they have left for cloud copies. The same menu as the People tab's row. */}
         {account && identity && (
@@ -774,7 +775,7 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
                   </div>
                 </div>
               ) : <JamDesk className="grid place-items-center"><p className="text-sm text-muted-foreground" data-jam-work-empty="">{t('jamPage.pickAbove')}</p></JamDesk>}
-            <JamPageFoot agent={statusAgent ? agentDisplayName(statusAgent) : null} showAsk={!panelOpen} visitor={!isOwner} askBox={visitorAsk ? visitorAsk('bar', noteTitles) : undefined}
+            <JamPageFoot agent={statusAgent ? agentDisplayName(statusAgent) : null} showAsk={!panelOpen} askBox={visitorAsk ? visitorAsk('bar', noteTitles) : undefined}
               onAsk={() => { setPanelOpen(true); setTab('chat'); window.setTimeout(() => chatRef.current?.querySelector<HTMLElement>('textarea, [contenteditable=true], input')?.focus(), 60); }} />
           </section>
         )}
