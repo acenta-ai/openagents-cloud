@@ -540,6 +540,9 @@ export const messages = {
 
   threadSettings: {
     icon: 'Thread icon',
+    iconColor: 'Icon color',
+    iconTyped: 'Emoji or letter',
+    changeIcon: 'Change the thread icon',
     resetIcon: 'Use default',
     iconFailed: 'Could not save the thread icon.',
     peopleAndAgents: 'People and agents',
