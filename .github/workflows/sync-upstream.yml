@@ -38,6 +38,19 @@ env:
   # Files that only exist in this repo. Keep in sync with the cloud-only layer;
   # the run refuses to push a production tree that lacks any of them.
   CLOUD_LAYER_FILES: |
+    workspace/operations/digitalocean/backup_file_objects.py
+    workspace/operations/digitalocean/cd/README.md
+    workspace/operations/digitalocean/cd/backup.py
+    workspace/operations/digitalocean/cd/ci.py
+    workspace/operations/digitalocean/cd/deploy.py
+    workspace/operations/digitalocean/cd/migration_plan.py
+    workspace/operations/digitalocean/cd/rollout.py
+    workspace/operations/digitalocean/cd/tests/test_guards.py
+    workspace/operations/digitalocean/cd/tests/test_rollout.py
+    workspace/operations/digitalocean/multi-node.md
+    workspace/operations/digitalocean/probe_router.py
+    workspace/operations/digitalocean/upload_snapshot.py
+    workspace/operations/digitalocean/v11_rehearsal.py
     workspace/backend/app/services/campaign.py
     workspace/backend/app/services/acenta_computers.py
     workspace/backend/app/routers/computers.py
