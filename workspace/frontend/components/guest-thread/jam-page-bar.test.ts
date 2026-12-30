@@ -67,14 +67,32 @@ it('a reader’s Share copies the jam’s address; the owner’s opens the guest
   expect(menu.className.split(' ')).not.toContain('hidden');
 });
 
-it('under the work, a reader sees where the page came from and can ask about it', async () => {
+it('under the work, a reader can ask about it, and nothing else sits there', async () => {
   const onAsk = vi.fn();
-  await show(React.createElement(JamPageFoot, { agent: 'co2-analyst', showAsk: true, onAsk, visitor: true }));
-  expect(host.querySelector('[data-jam-page-made-with]')!.getAttribute('href')).toBe('https://openagents.org/jam');
+  await show(React.createElement(JamPageFoot, { agent: 'co2-analyst', showAsk: true, onAsk }));
+  expect(host.querySelector('[data-jam-page-made-with]')).toBeNull();
+  expect(host.querySelector('[data-jam-page-foot] a')).toBeNull();
   expect(host.textContent).toContain('jamPage.askPage:{"agent":"co2-analyst"}');
   await click('[data-jam-page-ask]');
   expect(onAsk).toHaveBeenCalledTimes(1);
   // The owner with the conversation open has no use for it.
-  await show(React.createElement(JamPageFoot, { agent: 'co2-analyst', showAsk: false, onAsk, visitor: false }));
+  await show(React.createElement(JamPageFoot, { agent: 'co2-analyst', showAsk: false, onAsk }));
   expect(host.querySelector('[data-jam-page-foot]')).toBeNull();
+});
+
+it('a guest of a private jam gets the agent button in their own words, on a narrow page too', async () => {
+  const onContinue = vi.fn();
+  await show(React.createElement(JamPageActions, { comments: 0, url: 'https://jam.openagents.org/abc', onContinue, continueLabel: 'Update with my agent', continueHint: 'hint', panelOpen: false }));
+  const button = host.querySelector('[data-jam-page-continue=""]')!;
+  expect(button.textContent).toContain('Update with my agent');
+  expect(button.getAttribute('title')).toBe('hint');
+  // No other header actions: More exists only for the narrow page, where the button itself is hidden.
+  expect(host.querySelector('[data-jam-page-more]')!.className).toContain('md:hidden');
+  await click('[data-jam-page-more]');
+  await click('[data-jam-page-continue="menu"]');
+  expect(onContinue).toHaveBeenCalledTimes(1);
+  // A reader with nothing to send in has neither.
+  await show(React.createElement(JamPageActions, { comments: 0, url: 'https://jam.openagents.org/abc', panelOpen: false }));
+  expect(host.querySelector('[data-jam-page-continue]')).toBeNull();
+  expect(host.querySelector('[data-jam-page-more]')).toBeNull();
 });

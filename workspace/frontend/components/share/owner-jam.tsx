@@ -34,12 +34,13 @@ import { GuestLinkDialog, type GuestLinkSection } from './guest-link-dialog';
 import { AddAgentDialog } from '@/components/guest-thread/add-agent-dialog';
 import { ConnectAgentDialog } from '@/components/guest-thread/connect-agent-dialog';
 import { mintOwnerAgentCode } from '@/lib/jam-pairing';
+import { JAM_MULTI_AGENT } from '@/components/guest-thread/jam-multi-agent';
 
 /**
  * The owner can connect another of their agents to the jam: from the "+" beside who is here in
  * the header, and from the Agents tab.
  */
-const OWNER_CAN_ADD_AGENTS = true;
+const OWNER_CAN_ADD_AGENTS = JAM_MULTI_AGENT;
 import { KeepConversationDialog, takeKeepIntent } from './keep-conversation-dialog';
 
 /**

@@ -33,6 +33,7 @@ import { WithTooltip } from '@/components/ui/with-tooltip';
 import { JamHeaderCrowd } from './jam-header-crowd';
 import type { JamVisitors } from '@/lib/jam-social';
 import { JamPageActions, JamPageFoot, JamVersionLine } from './jam-page-bar';
+import { JAM_MULTI_AGENT } from './jam-multi-agent';
 import { InlineImagesContext, isImageName, type InlineImages } from '@/components/chat/inline-images';
 import { isControlMessage } from '@/lib/control-messages';
 import { useFormatters, useT } from '@/lib/i18n';
@@ -689,12 +690,14 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
     ?? resources.files.reduce<ShareFile | null>((best, f) => ((f.updatedAt ?? f.createdAt ?? '') > (best?.updatedAt ?? best?.createdAt ?? '') ? f : best), null);
   const showVisitors = visitorsTab?.onShow;
   useEffect(() => { if (tab === 'visitors') showVisitors?.(); }, [tab, showVisitors]);
+  const agentsTab = JAM_MULTI_AGENT || info.agents.length > 1;
   const tabs: { value: PanelTab; label: string; count?: number }[] = [
     ...(notesTab ? [{ value: 'notes' as const, label: t('jamWork.topics'), count: topics.length }] : []),
     { value: 'chat', label: t('jamPage.tabConversation') },
     ...(commentsTab ? [{ value: 'comments' as const, label: t('jamComments.title'), count: commentCount }] : []),
     ...(isOwner && visitorsTab ? [{ value: 'visitors' as const, label: t('jamPage.tabVisitors'), count: visitorsTab.count }] : []),
-    { value: 'agents', label: t('jamPage.tabAgents', { count: info.agents.length }) },
+    // One agent needs no tab of its own; a jam that already has several keeps it (see jam-multi-agent).
+    ...(agentsTab ? [{ value: 'agents' as const, label: t('jamPage.tabAgents', { count: info.agents.length }) }] : []),
     { value: 'people', label: t('jamPage.tabPeople'), count: people.length },
     ...(isOwner && ownerPanel ? [{ value: 'owner' as const, label: t('jamPage.tabSharing') }] : []),
   ];
@@ -743,7 +746,8 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
         </div>
         <JamPageActions comments={commentCount} onComment={commentsTab ? showComments : undefined}
           onShare={preview ? undefined : onShare} url={info.publicUrl || info.url || (typeof window === 'undefined' ? '' : `${window.location.origin}${window.location.pathname}`)}
-          onContinue={isOwner && !preview ? onUpdateWithAgent : undefined} primary={headerPrimary} more={notifyMenu ? <>{headerActions}<JamNotifyToggle state={notifications} /></> : headerActions}
+          onContinue={isOwner ? (preview ? undefined : onUpdateWithAgent) : addAction?.onClick}
+          continueLabel={isOwner ? undefined : t('jamAdd.headerButton')} continueHint={isOwner ? undefined : t('jamAdd.headerHint')} primary={headerPrimary} more={notifyMenu ? <>{headerActions}<JamNotifyToggle state={notifications} /></> : headerActions}
           panelOpen={panelOpen} onTogglePanel={twoSides ? () => setPanelOpen((now) => !now) : undefined} />
         {/* Who is signed in, on every tab: their picture and what they have left for cloud copies. The same menu as the People tab's row. */}
         {account && identity && (
@@ -774,7 +778,7 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
                   </div>
                 </div>
               ) : <JamDesk className="grid place-items-center"><p className="text-sm text-muted-foreground" data-jam-work-empty="">{t('jamPage.pickAbove')}</p></JamDesk>}
-            <JamPageFoot agent={statusAgent ? agentDisplayName(statusAgent) : null} showAsk={!panelOpen} visitor={!isOwner} askBox={visitorAsk ? visitorAsk('bar', noteTitles) : undefined}
+            <JamPageFoot agent={statusAgent ? agentDisplayName(statusAgent) : null} showAsk={!panelOpen} askBox={visitorAsk ? visitorAsk('bar', noteTitles) : undefined}
               onAsk={() => { setPanelOpen(true); setTab('chat'); window.setTimeout(() => chatRef.current?.querySelector<HTMLElement>('textarea, [contenteditable=true], input')?.focus(), 60); }} />
           </section>
         )}
@@ -958,11 +962,11 @@ export function GuestThreadView({ info, messages, hasOlder, olderState = 'idle',
               {visitorsTab.content}
             </div>
           )}
-          <div role="tabpanel" id="jam-panel-agents" aria-labelledby="jam-tab-agents" hidden={tab !== 'agents'} className={cn('min-h-0 flex-1 overflow-y-auto', tab !== 'agents' && 'hidden')}>
+          {agentsTab && <div role="tabpanel" id="jam-panel-agents" aria-labelledby="jam-tab-agents" hidden={tab !== 'agents'} className={cn('min-h-0 flex-1 overflow-y-auto', tab !== 'agents' && 'hidden')}>
             <SharePanelList part="agents" {...sidebarProps} />
-          </div>
+          </div>}
           <div role="tabpanel" id="jam-panel-people" aria-labelledby="jam-tab-people" hidden={tab !== 'people'} className={cn('min-h-0 flex-1 overflow-y-auto', tab !== 'people' && 'hidden')}>
-            <SharePanelList part="people" {...sidebarProps} ownerPanel={isOwner ? undefined : ownerPanel} />
+            <SharePanelList part="people" withAgent={!agentsTab} {...sidebarProps} ownerPanel={isOwner ? undefined : ownerPanel} />
           </div>
           {isOwner && ownerPanel && (
             <div role="tabpanel" id="jam-panel-owner" aria-labelledby="jam-tab-owner" hidden={tab !== 'owner'} className={cn('min-h-0 flex-1 overflow-y-auto p-4', tab !== 'owner' && 'hidden')} data-owner-panel-slot="">
@@ -1108,9 +1112,11 @@ function AgentRow({ agent, ownerName, viewerIsOwner, rowClass, onRemove }: { age
   );
 }
 
-function SharePanelList({ part, ownerName, unnamedOwner = false, viewerIsOwner, agents, people, identity, account, accountCredits, onResendVerification, onSignOut, expiresAt, notice, ownerPanel, agentActions, invite, addAgentLabel, addFromAgent = null }: {
+function SharePanelList({ part, withAgent = false, ownerName, unnamedOwner = false, viewerIsOwner, agents, people, identity, account, accountCredits, onResendVerification, onSignOut, expiresAt, notice, ownerPanel, agentActions, invite, addAgentLabel, addFromAgent = null }: {
   /** Which tab this is: the jam's agents, or its people (and who you are). */
   part: 'agents' | 'people';
+  /** The people tab of a jam with one agent leads with that agent: where it runs and whether it is on. */
+  withAgent?: boolean;
   ownerName: string;
   unnamedOwner?: boolean;
   viewerIsOwner: boolean;
@@ -1141,7 +1147,7 @@ function SharePanelList({ part, ownerName, unnamedOwner = false, viewerIsOwner, 
   return (
     <div className="flex min-h-full w-full flex-col py-2" data-share-sidebar={part}>
       <SidebarContent className="flex-none overflow-visible">
-        {part === 'agents' && (
+        {(part === 'agents' || withAgent) && (
         <SidebarGroup className="px-1.5">
           <SidebarGroupLabel className="px-2">{t('nav.agentsWithCount', { online, total: agents.length })}</SidebarGroupLabel>
           <SidebarGroupContent>
@@ -1151,7 +1157,7 @@ function SharePanelList({ part, ownerName, unnamedOwner = false, viewerIsOwner, 
                   onRemove={agentActions?.canRemove(agent) ? () => agentActions.onRemove(agent.name) : undefined} />
               ))}
               {/* Spelled out, not a bare "+": owners add another of their agents, guests bring their own. */}
-              {agentActions?.canAdd && (
+              {part === 'agents' && agentActions?.canAdd && (
                 <SidebarMenuItem>
                   <SidebarMenuButton className={cn(row, 'text-muted-foreground hover:text-foreground')} onClick={agentActions.onAdd} data-add-agent-button="">
                     <span className="grid size-5 shrink-0 place-items-center rounded-full border border-dashed"><Plus className="size-3" /></span>
@@ -1160,7 +1166,7 @@ function SharePanelList({ part, ownerName, unnamedOwner = false, viewerIsOwner, 
                 </SidebarMenuItem>
               )}
               {/* With the agents, where the owner looks for it: it brings more of their agent's work into the jam. */}
-              {addFromAgent && (
+              {part === 'agents' && addFromAgent && (
                 <SidebarMenuItem>
                   <SidebarMenuButton className={cn(row, 'text-muted-foreground hover:text-foreground')} onClick={addFromAgent.onClick} data-add-from-agent="">
                     <span className="grid size-5 shrink-0 place-items-center rounded-full border border-dashed"><Plus className="size-3" /></span>
