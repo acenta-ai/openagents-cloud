@@ -532,6 +532,9 @@ export const messages: Messages = {
 
   threadSettings: {
     icon: '会话图标',
+    iconColor: '图标颜色',
+    iconTyped: '表情或字母',
+    changeIcon: '更换会话图标',
     resetIcon: '使用默认图标',
     iconFailed: '无法保存会话图标。',
     peopleAndAgents: '成员与智能体',
