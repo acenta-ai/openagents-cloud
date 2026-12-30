@@ -49,3 +49,63 @@ def test_off_without_acenta(client, workspace, people, monkeypatch):
     monkeypatch.setattr(config, "ACENTA_API_URL", "")
     data = client.get(f"/v1/computers?network={workspace['id']}", headers=_bearer("mia", workspace)).json()["data"]
     assert data == {"available": False, "hasAccount": False, "computers": [], "offer": None}
+
+
+# ---------------------------------------------------------------------------- agents
+
+@pytest.fixture
+def agent_acenta(monkeypatch, db, workspace):
+    from datetime import datetime, timezone
+    from app.models import User, WorkspaceMember
+    from app.routers import computers as router_mod
+    member = db.query(WorkspaceMember).filter_by(workspace_id=workspace["id"], agent_name="agent-alpha").one()
+    member.owner_email = "mia@acme.test"
+    db.add(User(email="mia@acme.test", display_name="Mia", firebase_uid="uid-mia", email_verified_at=datetime.now(timezone.utc)))
+    db.commit()
+    calls, relayed = [], []
+
+    def fake(method, path, **kwargs):
+        calls.append((method, path, kwargs))
+        if path.endswith("/agent-access"):
+            return {"token": "acagt.c1.o.9.s", "expires_in": 3600, "api": "https://acenta.test/api/v1/computers/c1"}
+        return {"has_account": True, "offer": {"open": True, "url": "https://acenta.test/computers"},
+                "computers": [{"id": "c1", "name": "desk", "state": "ready", "online": True, "control": "agent",
+                               "embed_url": "https://acenta.test/embed/x", "agent": None}]}
+
+    async def relay(method, url, params, body, headers):
+        relayed.append((method, url, params, body, headers))
+        import httpx
+        return httpx.Response(200, json={"ok": True, "url": url})
+
+    monkeypatch.setattr(config, "ACENTA_API_URL", "https://endpoint.acenta.test")
+    monkeypatch.setattr(config, "ACENTA_INTEGRATION_SECRET", "secret")
+    monkeypatch.setattr(hosting, "_request", fake)
+    monkeypatch.setattr(router_mod, "_relay", relay)
+    router_mod._ACCESS.clear()
+    return calls, relayed
+
+
+def test_agent_sees_its_owners_computers(client, workspace, agent_acenta):
+    calls, _ = agent_acenta
+    from tests.test_visibility import _tok
+    data = client.get(f"/v1/computers/agent?network={workspace['id']}&agent=agent-alpha", headers=_tok(workspace)).json()["data"]
+    assert data["available"] and data["owner"] == "mia@acme.test"
+    assert data["computers"][0]["id"] == "c1" and "embed_url" not in data["computers"][0] and "embedUrl" not in data["computers"][0]
+    assert calls[0][2]["params"] == {"subject": "uid-mia", "email": "mia@acme.test"}
+
+
+def test_agent_tool_call_is_relayed_with_scoped_access(client, workspace, agent_acenta):
+    calls, relayed = agent_acenta
+    from tests.test_visibility import _tok
+    base = f"/v1/computers/c1/agent/browser/navigate?network={workspace['id']}&agent=agent-alpha"
+    r = client.post(base, json={"url": "https://example.com"}, headers=_tok(workspace))
+    assert r.status_code == 200 and r.json()["url"] == "https://acenta.test/api/v1/computers/c1/browser/navigate"
+    assert relayed[0][4]["Authorization"] == "Bearer acagt.c1.o.9.s" and b"example.com" in relayed[0][3]
+    assert calls[-1][2]["json"] == {"subject": "uid-mia", "email": "mia@acme.test"}
+    client.post(base, json={"url": "https://example.org"}, headers=_tok(workspace))
+    assert sum(1 for c in calls if c[1].endswith("/agent-access")) == 1  # access is reused
+    # Only computer tools, and only for an agent with an owner.
+    assert client.post(f"/v1/computers/c1/agent/control?network={workspace['id']}&agent=agent-alpha",
+                       json={"holder": "person"}, headers=_tok(workspace)).status_code == 404
+    assert client.delete(f"/v1/computers/c1/agent?network={workspace['id']}&agent=agent-alpha", headers=_tok(workspace)).status_code == 405
+    assert client.get(f"/v1/computers/c1/agent/tabs?network={workspace['id']}&agent=nobody", headers=_tok(workspace)).status_code == 403
