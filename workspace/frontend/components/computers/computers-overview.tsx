@@ -7,8 +7,9 @@
  */
 
 import { useState } from 'react';
-import { Bot, ExternalLink, Globe, Monitor, Moon, Plus, Timer } from 'lucide-react';
+import { Bot, ExternalLink, Globe, Monitor, Moon, Plus, Search, Timer, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
 import { BrowserThumbnail } from '@/components/artifacts/browser-thumbnail';
 import { actorName, knownAction, tabHasFreshAgentActivity } from '@/components/browser/agent-activity';
 import { hostOf, type TabEntry } from '@/components/browser/tab-model';
@@ -40,6 +41,18 @@ export function recentFirst(entries: TabEntry[], now = Date.now()): TabEntry[] {
   return [...entries].sort((a, b) => rank(b) - rank(a) || entryUsedAt(b) - entryUsedAt(a));
 }
 
+/** Every word of the search must appear in the tab's title, name or address. */
+export function tabMatches(entry: TabEntry, query: string): boolean {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const text = [
+    entry.tab?.title, entry.tab?.url, entry.tab?.contextName,
+    entry.kind === 'permanent' ? entry.context.name : null,
+    entry.kind === 'permanent' ? entry.context.domain : null,
+  ].filter(Boolean).join(' ').toLowerCase();
+  return words.every((w) => text.includes(w));
+}
+
 export function ComputersOverview({ data, entries, stateLabel, offerUrl, onOpenComputer, onOpenEntry, onOpenBrowser, onNewTab }: {
   data: AcentaComputers | null;
   entries: TabEntry[];
@@ -56,8 +69,11 @@ export function ComputersOverview({ data, entries, stateLabel, offerUrl, onOpenC
   // Computers that wait for the person lead; then the ones that are on.
   const orderedComputers = [...computers].sort((a, b) =>
     Number(!!b.attention) - Number(!!a.attention) || Number(b.online) - Number(a.online));
-  const tabs = recentFirst(entries);
-  const shownTabs = allTabs ? tabs : tabs.slice(0, TABS_SHOWN);
+  const [query, setQuery] = useState('');
+  const searching = query.trim().length > 0;
+  const tabs = recentFirst(entries).filter((e) => tabMatches(e, query));
+  // A search shows every tab it finds; otherwise the most recent ones.
+  const shownTabs = allTabs || searching ? tabs : tabs.slice(0, TABS_SHOWN);
   const awake = entries.filter((e) => e.tab && !e.tab.asleep).length;
   const offer = data?.offer;
 
@@ -101,7 +117,21 @@ export function ComputersOverview({ data, entries, stateLabel, offerUrl, onOpenC
 
         <section aria-labelledby="computers-overview-tabs">
           <SectionHeader id="computers-overview-tabs" title={t('computers.browserTabs')}
-            detail={entries.length ? t('computers.awakeCount', { awake, count: entries.length }) : undefined}>
+            detail={!entries.length ? undefined : searching ? t('computers.foundCount', { found: tabs.length, count: entries.length })
+              : t('computers.awakeCount', { awake, count: entries.length })}>
+            {entries.length > 0 && (
+              <InputGroup className="h-8 w-44 sm:w-56">
+                <InputGroupAddon><Search /></InputGroupAddon>
+                <InputGroupInput value={query} onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.stopPropagation(); setQuery(''); } }}
+                  placeholder={t('computers.searchTabs')} aria-label={t('computers.searchTabs')} className="text-xs" />
+                {query && (
+                  <InputGroupAddon align="inline-end">
+                    <InputGroupButton size="icon-xs" onClick={() => setQuery('')} aria-label={t('computers.clearSearch')}><X /></InputGroupButton>
+                  </InputGroupAddon>
+                )}
+              </InputGroup>
+            )}
             {entries.length > 0 && (
               <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={onOpenBrowser}>
                 <Globe /> {t('computers.openBrowser')}
@@ -109,12 +139,16 @@ export function ComputersOverview({ data, entries, stateLabel, offerUrl, onOpenC
             )}
             <Button variant="outline" size="sm" onClick={onNewTab}><Plus /> {t('browser.newTab')}</Button>
           </SectionHeader>
-          {entries.length > 0 ? (
+          {entries.length > 0 && tabs.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border p-5 text-sm text-muted-foreground">
+              {t('computers.noTabsFound', { query: query.trim() })}
+            </div>
+          ) : entries.length > 0 ? (
             <>
               <div className={GRID}>
                 {shownTabs.map((entry) => <TabCard key={entry.key} entry={entry} onOpen={() => onOpenEntry(entry)} />)}
               </div>
-              {tabs.length > TABS_SHOWN && (
+              {!searching && tabs.length > TABS_SHOWN && (
                 <div className="mt-3 flex justify-center">
                   <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setAllTabs((v) => !v)}>
                     {allTabs ? t('computers.showRecentTabs') : t('computers.showAllTabs', { count: tabs.length })}
