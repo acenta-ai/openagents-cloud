@@ -1,43 +1,44 @@
 'use client';
 
 /**
- * The Computers tab (cloud only; replaces the Browser tab). One list on the left: the
- * person's Acenta computers (the ones they bought and their agents' own computers), then
- * the workspace's shared browser. A computer opens Acenta's own viewer for it in a frame
- * (live screen, take over, terminal); the shared browser opens the usual browser view.
+ * The Computers tab (cloud only; replaces the Browser tab). It opens on an overview:
+ * the person's Acenta computers (the ones they bought and their agents' own computers)
+ * and the shared browser's tabs as cards. A short list on the left switches between the
+ * overview, each computer and the shared browser. A computer opens Acenta's own viewer
+ * for it in a frame (live screen, take over, terminal); the shared browser opens the
+ * usual browser view, which has its own tab strip.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Bot, ExternalLink, Globe, Monitor, Plus } from 'lucide-react';
+import { Bot, ExternalLink, Globe, LayoutGrid, Monitor, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { WithTooltip } from '@/components/ui/with-tooltip';
 import { DetailHeader } from '@/components/layout/app-header';
 import { useLayout } from '@/components/layout/layout-context';
 import { BrowserView } from '@/components/browser/browser-view';
+import { NewBrowserTabDialog } from '@/components/browser/new-browser-tab-dialog';
 import { buildTabEntries, type TabEntry } from '@/components/browser/tab-model';
 import { useOpenAgentsAuth } from '@/lib/openagents-auth-context';
 import { useWorkspace } from '@/lib/workspace-context';
 import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { listMyComputers, type AcentaComputer, type AcentaComputers } from '@/lib/computers-api';
+import { ComputersOverview } from './computers-overview';
 
 const POLL_MS = 20_000;
 // Embed links last 12 hours; open a fresh one when the one in use is older than this.
 const EMBED_MAX_AGE_MS = 6 * 3600_000;
-const SELECTION_KEY = 'oa_computers_selection';
+// v2: the tab now opens on the overview, so a choice saved before it existed is not carried over.
+const SELECTION_KEY = 'oa_computers_selection_v2';
 
-type Selection = { kind: 'computer'; id: string } | { kind: 'browser' };
-
-function entryLabel(entry: TabEntry): string {
-  if (entry.kind === 'permanent') return entry.context.name || entry.tab?.title || entry.context.domain || '';
-  return entry.tab.title || entry.tab.url;
-}
+type Selection = { kind: 'overview' } | { kind: 'computer'; id: string } | { kind: 'browser' };
 
 export function ComputersView() {
   const t = useT();
   const { isMobile } = useLayout();
   const { idToken } = useOpenAgentsAuth();
-  const { workspace, browserTabs, browserContexts, setSelectedBrowserTabId, setSelectedBrowserContextId, selectedBrowserTabId } = useWorkspace();
+  const { workspace, browserTabs, browserContexts, setSelectedBrowserTabId, setSelectedBrowserContextId } = useWorkspace();
+  const [newTabOpen, setNewTabOpen] = useState(false);
   const workspaceId = workspace?.workspaceId || '';
   const [data, setData] = useState<AcentaComputers | null>(null);
   const [selection, setSelection] = useState<Selection | null>(() => {
@@ -60,10 +61,10 @@ export function ComputersView() {
   const { permanent, temporary } = buildTabEntries(browserTabs, browserContexts);
   const browserEntries: TabEntry[] = [...permanent, ...temporary];
 
-  // Until the person picks something: their first computer, else the shared browser.
-  const current: Selection = selection && (selection.kind === 'browser' || computers.some((c) => c.id === selection.id))
+  // Until the person picks something, and when their computer is gone: the overview.
+  const current: Selection = selection && (selection.kind !== 'computer' || computers.some((c) => c.id === selection.id))
     ? selection
-    : computers.length ? { kind: 'computer', id: computers[0].id } : { kind: 'browser' };
+    : { kind: 'overview' };
   const choose = (next: Selection) => {
     setSelection(next);
     try { localStorage.setItem(SELECTION_KEY, JSON.stringify(next)); } catch { /* private mode */ }
@@ -80,6 +81,8 @@ export function ComputersView() {
   const list = (
     <nav aria-label={t('computers.title')} className={cn('flex shrink-0 flex-col gap-4 overflow-y-auto',
       isMobile ? 'flex-row gap-2 border-b border-border px-2 py-2' : 'w-60 border-r border-border px-2 py-3')}>
+      <ListItem active={current.kind === 'overview'} onClick={() => choose({ kind: 'overview' })}
+        icon={<LayoutGrid className="size-4" />} label={t('computers.overview')} compact={isMobile} />
       <section className={cn(isMobile ? 'contents' : 'flex flex-col gap-0.5')}>
         {!isMobile && <h2 className="px-2 pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('computers.yourComputers')}</h2>}
         {computers.map((c) => (
@@ -109,25 +112,33 @@ export function ComputersView() {
       </section>
       <section className={cn(isMobile ? 'contents' : 'flex flex-col gap-0.5')}>
         {!isMobile && <h2 className="px-2 pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('computers.sharedBrowser')}</h2>}
-        <ListItem active={current.kind === 'browser' && (isMobile || !browserEntries.length)} onClick={() => choose({ kind: 'browser' })}
+        <ListItem active={current.kind === 'browser'} onClick={() => choose({ kind: 'browser' })}
           icon={<Globe className="size-4" />} label={t('browser.cloudBrowser')}
           detail={browserEntries.length ? t('computers.tabCount', { count: browserEntries.length }) : t('computers.noTabs')} compact={isMobile} />
-        {!isMobile && browserEntries.map((entry) => (
-          <button key={entry.key} type="button" onClick={() => openBrowserEntry(entry)}
-            className={cn('ml-6 truncate rounded-md px-2 py-1 text-left text-xs text-muted-foreground hover:bg-accent hover:text-foreground',
-              current.kind === 'browser' && entry.tab && entry.tab.id === selectedBrowserTabId && 'bg-accent text-foreground')}>
-            {entryLabel(entry)}
-          </button>
-        ))}
       </section>
     </nav>
   );
 
   return (
     <div className={cn('flex h-full', isMobile ? 'flex-col' : 'flex-row')}>
-      {list}
+      {/* The overview shows everything the list does, as cards; the list comes with an open computer or browser. */}
+      {(isMobile || current.kind !== 'overview') && list}
       <div className="relative flex min-w-0 flex-1 flex-col">
-        {computer ? <ComputerPane key={computer.id} computer={computer} /> : current.kind === 'computer' ? null : <BrowserView />}
+        {computer ? <ComputerPane key={computer.id} computer={computer} />
+          : current.kind === 'browser' ? <BrowserView />
+          : current.kind === 'overview' ? (
+            <>
+              <DetailHeader titleInHeader title={<>
+                <LayoutGrid className="size-4 shrink-0 text-foreground/70" />
+                <p className="truncate text-sm font-medium">{t('computers.title')}</p>
+              </>} />
+              <ComputersOverview data={data} entries={browserEntries} stateLabel={(c) => stateLabel(c, t)}
+                offerUrl={offer?.url ? withUtm(offer.url) : null}
+                onOpenComputer={(c) => choose({ kind: 'computer', id: c.id })} onOpenEntry={openBrowserEntry}
+                onOpenBrowser={() => choose({ kind: 'browser' })} onNewTab={() => setNewTabOpen(true)} />
+              <NewBrowserTabDialog open={newTabOpen} onOpenChange={setNewTabOpen} />
+            </>
+          ) : null}
       </div>
     </div>
   );
