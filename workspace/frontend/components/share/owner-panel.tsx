@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils';
 import { jamPath } from '@/lib/jam-host';
 import type { GuestLinkSection } from './guest-link-dialog';
 import { refusalMessage } from '@/components/chat/guest-link-panel';
+import { JAM_MULTI_AGENT } from '@/components/guest-thread/jam-multi-agent';
 
 /**
  * The guest page as guests see it, for the owner's preview: `/jam/<token>` on this
@@ -169,8 +170,9 @@ export function OwnerPanel({ link, guestCount, onOpenSettings, onPreview, saveCa
       !client?.updateApprovalMode || !canPost),
     toggle('post', <MessageSquare />, t('shareJam.policyPost'), canPost, canPost ? t('shareJam.policyPostYes') : t('shareJam.policyPostNo'),
       (on) => void change('post', client?.updateCanPost && (() => client.updateCanPost!(id, on))), !client?.updateCanPost),
-    toggle('agents', <Plus />, t('jamAgents.policyGuestAgents'), agentsOn, agentsOn ? t('jamAgents.policyGuestAgentsOn') : t('jamAgents.policyGuestAgentsOff'),
-      (on) => void change('agents', client?.updateAllowGuestAgents && (() => client.updateAllowGuestAgents!(id, on))), !client?.updateAllowGuestAgents || !canPost),
+    // Guests bringing their own agents is off with JAM_MULTI_AGENT, and so is its switch.
+    ...(JAM_MULTI_AGENT ? [toggle('agents', <Plus />, t('jamAgents.policyGuestAgents'), agentsOn, agentsOn ? t('jamAgents.policyGuestAgentsOn') : t('jamAgents.policyGuestAgentsOff'),
+      (on) => void change('agents', client?.updateAllowGuestAgents && (() => client.updateAllowGuestAgents!(id, on))), !client?.updateAllowGuestAgents || !canPost)] : []),
     menu('expiry', <Clock />, t('shareJam.policyLink'), expiryChoice, expiryLabel,
       [...(expiryChoice === 'custom' ? [{ value: 'custom', label: expiryLabel }] : []),
         ...EXPIRY_CHOICES.map((choice) => ({ value: choice, label: choice === 'never' ? t('shareJam.policyLinkNever') : t(EXPIRY_KEY[choice]) }))],

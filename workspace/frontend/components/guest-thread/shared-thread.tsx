@@ -23,6 +23,7 @@ import { GuestLinkState } from '@/components/guest-thread/guest-link-state';
 import { GuestThreadView } from '@/components/guest-thread/guest-thread-view';
 import { ContinueInWorkspace } from '@/components/guest-thread/continue-in-workspace';
 import { useGuestThread } from '@/components/guest-thread/use-guest-thread';
+import { JAM_MULTI_AGENT } from '@/components/guest-thread/jam-multi-agent';
 
 /**
  * Guest view of one shared thread. Opened from a link without an account:
@@ -113,7 +114,7 @@ export function SharedThread({ token, preview = false, appUrl, forkNow = false }
 
   const info = thread.info;
   // Guests may bring their own agent when the owner allows it (and remove what they brought).
-  const canBring = !preview && !thread.removed && info.canPost && !!info.allowGuestAgents;
+  const canBring = JAM_MULTI_AGENT && !preview && !thread.removed && info.canPost && !!info.allowGuestAgents;
   const openAddAgent = () => {
     if (thread.needsName()) thread.requestName(() => setConnectOpen(true));
     else setConnectOpen(true);

@@ -894,13 +894,24 @@ async function typeName(value: string) {
   });
 }
 
-it('offers guests "Add agent" only when the owner allows it', async () => {
-  serve(agentServer(undefined, { allowGuestAgents: false }));
+it('offers guests no way to bring another agent, even where the owner once allowed it', async () => {
+  serve(agentServer());
   await open();
   expect(host.querySelector('[data-add-agent-button]')).toBeNull();
+  expect(host.querySelector('[data-jam-crowd-add-agent]')).toBeNull();
 });
 
-it('asks a signed-out guest to sign in before adding an agent', async () => {
+it('has no Agent tab for a jam with one agent: the agent leads the people list', async () => {
+  serve((url) => (url.includes('/messages') ? ok({ messages: MESSAGES, hasMore: false }) : ok(INFO)));
+  await open();
+  expect(host.querySelector('[data-jam-tab="agents"]')).toBeNull();
+  expect(host.querySelector('#jam-panel-agents')).toBeNull();
+  expect(host.querySelector('#jam-panel-people [data-agent-row="claude-code"]')).not.toBeNull();
+  expect(host.querySelector('[data-add-from-agent]')).toBeNull();
+});
+
+// Off with JAM_MULTI_AGENT (components/guest-thread/jam-multi-agent.ts); the dialog and the API are kept for when it returns.
+it.skip('asks a signed-out guest to sign in before adding an agent', async () => {
   auth.value = { ...SIGNED_OUT };
   serve(agentServer());
   await open();
@@ -910,7 +921,8 @@ it('asks a signed-out guest to sign in before adding an agent', async () => {
   expect(document.querySelector('[data-add-agent-dialog]')).toBeNull();
 });
 
-it('opens the pairing-code panel for a named guest: one sentence, no form', async () => {
+// Off with JAM_MULTI_AGENT (components/guest-thread/jam-multi-agent.ts); the dialog and the API are kept for when it returns.
+it.skip('opens the pairing-code panel for a named guest: one sentence, no form', async () => {
   localStorage.setItem('oa-guest-session:tok', 'secret');
   const asked: Array<Record<string, string>> = [];
   serve(agentServer((url, init) => {
@@ -930,7 +942,8 @@ it('opens the pairing-code panel for a named guest: one sentence, no form', asyn
   expect(document.querySelector('[data-add-agent-dialog]')).toBeNull();
 });
 
-it('lets a named guest set an agent up by hand, shows the one-time commands, and says when a name is taken', async () => {
+// Off with JAM_MULTI_AGENT (components/guest-thread/jam-multi-agent.ts); the dialog and the API are kept for when it returns.
+it.skip('lets a named guest set an agent up by hand, shows the one-time commands, and says when a name is taken', async () => {
   localStorage.setItem('oa-guest-session:tok', 'secret');
   let taken = true;
   const posts: Array<{ body: unknown; headers: Record<string, string> }> = [];

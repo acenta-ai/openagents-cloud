@@ -361,7 +361,7 @@ it('keeps the sharing block in its own tab beside the conversation: owner note, 
   expect(panel.closest('[role="tabpanel"]')?.id).toBe('jam-panel-owner');
   expect(host.querySelector('[data-jam-tab="owner"]')?.textContent).toBe('jamPage.tabSharing');
   const values = Object.fromEntries([...panel.querySelectorAll('[data-owner-policy-row]')].map((row) => [row.getAttribute('data-owner-policy-row'), row.querySelector('[data-owner-policy-value]')!.textContent]));
-  expect(values).toEqual({ access: 'shareJam.policyAccessLink', requests: 'shareJam.policyRequestsOwner', post: 'shareJam.policyPostYes', agents: 'jamAgents.policyGuestAgentsOff', expiry: 'shareJam.policyLinkNever', guests: '1' });
+  expect(values).toEqual({ access: 'shareJam.policyAccessLink', requests: 'shareJam.policyRequestsOwner', post: 'shareJam.policyPostYes', expiry: 'shareJam.policyLinkNever', guests: '1' });
   await act(async () => { (panel.querySelector('[data-owner-copy-link]') as HTMLElement).click(); });
   expect(writeText).toHaveBeenCalledWith(LINK.url);
   expect(panel.querySelector('[data-owner-copy-link]')?.textContent).toBe('shareJam.guestLinkCopied');
@@ -407,10 +407,12 @@ it('says where each agent runs: the owner’s own computer, a guest’s computer
   expect(place('acenta-1').textContent).toBe('jamAgents.runsInCloud');
 });
 
-it('invites people from a labelled action, and offers the owner "Add an agent"', async () => {
+it('invites people from a labelled action, and offers the owner no way to add another agent', async () => {
   serve(ownerServer());
   await open();
-  expect(host.querySelector('[data-add-agent-button]')?.textContent).toBe('jamAgents.addAnAgent');
+  expect(host.querySelector('[data-add-agent-button]')).toBeNull();
+  expect(host.querySelector('[data-jam-crowd-add-agent]')).toBeNull();
+  expect(host.querySelector('[data-owner-policy-row="agents"]')).toBeNull();
   expect(host.querySelector('[data-jam-header] [data-jam-crowd-add]')).not.toBeNull();
   await act(async () => { (host.querySelector('[data-sidebar] [data-invite-people]') as HTMLElement).click(); });
   await wait(200);
@@ -537,7 +539,7 @@ it('switching "shown first" off keeps the artifact open for the owner', async ()
 
 const COMMANDS = ['npm i -g @openagents-org/agent-launcher', 'agn create helper --path ~/helper', 'agn connect helper tok-xyz'];
 
-// Off with OWNER_CAN_ADD_AGENTS in owner-jam.tsx; the dialog and the API are kept for when it returns.
+// Off with JAM_MULTI_AGENT (components/guest-thread/jam-multi-agent.ts); the dialog and the API are kept for when it returns.
 it.skip('lets the owner add an agent: name checked as typed, then the commands to connect it', async () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
@@ -595,7 +597,8 @@ it('lets the owner remove an added agent but not the one the jam was shared for'
   expect(deletes).toEqual(['https://api.test/v1/guest-links/jam/agents/maya-bot?network=alex-share']);
 });
 
-it('lets the owner change a setting right in the sharing block, without opening the settings', async () => {
+// Off with JAM_MULTI_AGENT (components/guest-thread/jam-multi-agent.ts); the dialog and the API are kept for when it returns.
+it.skip('lets the owner change a setting right in the sharing block, without opening the settings', async () => {
   const patches: unknown[] = [];
   serve(ownerServer(JAM, (url, init) => {
     if (init?.method === 'PATCH') { patches.push(JSON.parse(String(init.body))); return ok({ link: { ...LINK, allowGuestAgents: true } }); }
