@@ -171,10 +171,10 @@ export function ComputersOverview({ data, entries, stateLabel, offerUrl, onOpenC
 
 function SectionHeader({ id, title, detail, children }: { id: string; title: string; detail?: string; children?: React.ReactNode }) {
   return (
-    <div className="mb-3 flex min-h-8 items-center gap-2">
+    <div className="mb-3 flex min-h-8 flex-wrap items-center gap-x-2 gap-y-2">
       <h2 id={id} className="text-sm font-medium text-foreground">{title}</h2>
       {detail && <span className="text-xs tabular-nums text-muted-foreground">{detail}</span>}
-      <div className="ml-auto flex items-center gap-1">{children}</div>
+      <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">{children}</div>
     </div>
   );
 }
