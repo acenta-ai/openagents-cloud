@@ -1,6 +1,6 @@
 'use client';
 
-import { Bot, CheckCircle2, Hash, Lock, MessageSquare, Pin, Star, Users } from 'lucide-react';
+import { BellOff, Bot, CheckCircle2, Hash, Lock, MessageSquare, Pin, Star, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useT } from '@/lib/i18n';
 import { AgentAvatar } from '@/components/agents/agent-avatar';
@@ -16,6 +16,8 @@ function AvatarStack({ agents, session, max = 3 }: { agents: WorkspaceAgent[]; s
   const t = useT();
   // An icon this build cannot draw falls through to the usual avatars.
   if (parseThreadIcon(session.icon)) return <ThreadIconTile value={session.icon} label={t('threadSettings.icon')} />;
+  // A channel is recognised by its mark, where a thread shows who is in it.
+  if (session.isChannel) return <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground" aria-label={t('threads.channel')}><Hash className="size-4" /></span>;
   if ((session.humanCount || 0) > 1 || ((session.humanCount || 0) > 0 && agents.length > 0)) {
     return <WithTooltip label={t(agents.length ? 'threadSettings.peopleAndAgents' : 'threadSettings.groupThread')}><span className="relative flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
       <Users className="size-4" />{agents.length > 0 && <Bot className="absolute -right-1 -bottom-1 size-3.5 rounded bg-background p-0.5 ring-1 ring-border" />}
@@ -113,13 +115,15 @@ interface ThreadRowProps {
   shortcutKey: number | null;
   title: React.ReactNode;
   muted?: boolean;
+  /** The person muted this thread: it shows no unread count and a crossed-out bell. */
+  silenced?: boolean;
   onSelect: () => void;
   actions: React.ReactNode;
 }
 
 export function ThreadRow({
   session, agents, isSelected, isUnread, unreadCount = 0, mentionCount = 0, isRunning, isCompleted, preview, previewIsStatus,
-  displayTime, shortcutKey, title, muted, onSelect, actions,
+  displayTime, shortcutKey, title, muted, silenced, onSelect, actions,
 }: ThreadRowProps) {
   const t = useT();
   const participants = agents.filter((a) => session.participants.includes(a.agentName));
@@ -157,7 +161,7 @@ export function ThreadRow({
         {/* Title row */}
         <div className="mb-0.5 flex items-center justify-between gap-1">
           <div className="flex min-w-0 items-center gap-1">
-            {session.isChannel && <Hash className="size-3.5 shrink-0 text-muted-foreground" aria-label={t('threads.channel')} />}
+            {session.isChannel && parseThreadIcon(session.icon) && <Hash className="size-3.5 shrink-0 text-muted-foreground" aria-label={t('threads.channel')} />}
             {session.pinned && <Pin className="size-3 shrink-0 text-muted-foreground" aria-label={t('threads.pinned')} />}
             {session.starred && <Star className="size-3 shrink-0 fill-warning text-warning" />}
             {/* v1.1 M1: private thread — only invited people see it */}
@@ -177,6 +181,7 @@ export function ThreadRow({
           <div className="flex shrink-0 items-center gap-1">
             {/* Sits beside the timestamp rather than replacing it — the time is
                 what the user scans the list by. */}
+            {silenced && <BellOff className="size-3 shrink-0 text-muted-foreground/70" data-thread-muted aria-label={t('threads.muted')} />}
             <DmUnreadBadge count={unreadCount} />
             {mentionCount > 0 && <MentionPill count={mentionCount} />}
             {isCompleted && !isSelected && (
