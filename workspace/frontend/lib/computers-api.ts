@@ -12,12 +12,31 @@ export interface AcentaComputer {
   online: boolean;
   control: 'agent' | 'person';
   attention: string | null;
-  manageUrl: string;
+  /** The owner's page on Acenta; not given for a computer shared with you. */
+  manageUrl: string | null;
   embedUrl: string;
   thumbnailUrl: string | null;
   checkoutNeeded: boolean;
   /** An agent's own computer, included with its plan. */
   agent: { id: string; name: string; tier: string | null } | null;
+  /** Who operates it now, when known by name: one person or agent at a time. */
+  holder?: { kind: 'person' | 'agent'; name: string; you: boolean } | null;
+  /** Set on a computer a teammate shared with you: its owner. */
+  sharedBy?: ComputerPerson | null;
+  /** On your own computer: the people you shared it with. */
+  sharedWith?: ComputerPerson[];
+}
+
+export interface ComputerPerson {
+  email: string;
+  name: string;
+  avatarUrl: string | null;
+}
+
+export interface ComputerShares {
+  sharedWith: ComputerPerson[];
+  /** The people of this workspace the owner can share with. */
+  people: ComputerPerson[];
 }
 
 export interface AcentaComputers {
@@ -38,4 +57,28 @@ export async function listMyComputers(workspaceId: string, idToken: string, sign
     throw new Error(body?.message || body?.detail || `API error (${res.status})`);
   }
   return (await res.json()).data as AcentaComputers;
+}
+
+async function sharesCall(workspaceId: string, idToken: string, computerId: string, init?: RequestInit) {
+  const res = await fetch(`${getApiBaseUrl()}/v1/computers/${encodeURIComponent(computerId)}/shares?network=${encodeURIComponent(workspaceId)}`, {
+    ...init,
+    headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
+    cache: 'no-store',
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok || (body && typeof body.code === 'number' && body.code !== 0 && body.code !== 200)) {
+    throw new Error(body?.message || body?.detail || `API error (${res.status})`);
+  }
+  return body.data;
+}
+
+/** Who a computer of yours is shared with, and who you can share it with. */
+export async function getComputerShares(workspaceId: string, idToken: string, computerId: string): Promise<ComputerShares> {
+  return (await sharesCall(workspaceId, idToken, computerId)) as ComputerShares;
+}
+
+/** Share a computer of yours with exactly these people. They and their agents can then operate it. */
+export async function setComputerShares(workspaceId: string, idToken: string, computerId: string, emails: string[]): Promise<ComputerPerson[]> {
+  const data = await sharesCall(workspaceId, idToken, computerId, { method: 'PUT', body: JSON.stringify({ emails }) });
+  return data.sharedWith as ComputerPerson[];
 }

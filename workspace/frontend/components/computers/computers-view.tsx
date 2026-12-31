@@ -10,7 +10,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Bot, ExternalLink, Globe, LayoutGrid, Monitor, Plus } from 'lucide-react';
+import { Bot, ExternalLink, Globe, LayoutGrid, Monitor, Plus, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { WithTooltip } from '@/components/ui/with-tooltip';
 import { DetailHeader } from '@/components/layout/app-header';
@@ -23,7 +23,8 @@ import { useWorkspace } from '@/lib/workspace-context';
 import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { listMyComputers, type AcentaComputer, type AcentaComputers } from '@/lib/computers-api';
-import { ComputersOverview } from './computers-overview';
+import { ComputersOverview, operatorOf } from './computers-overview';
+import { ShareComputerDialog } from './share-computer-dialog';
 
 const POLL_MS = 20_000;
 // Embed links last 12 hours; open a fresh one when the one in use is older than this.
@@ -124,7 +125,7 @@ export function ComputersView() {
       {/* The overview shows everything the list does, as cards; the list comes with an open computer or browser. */}
       {(isMobile || current.kind !== 'overview') && list}
       <div className="relative flex min-w-0 flex-1 flex-col">
-        {computer ? <ComputerPane key={computer.id} computer={computer} />
+        {computer ? <ComputerPane key={computer.id} computer={computer} workspaceId={workspaceId} idToken={idToken || ''} onShared={load} />
           : current.kind === 'browser' ? <BrowserView />
           : current.kind === 'overview' ? (
             <>
@@ -150,7 +151,11 @@ function withUtm(url: string) {
 
 function stateLabel(c: AcentaComputer, t: ReturnType<typeof useT>) {
   if (c.checkoutNeeded) return t('computers.notPaid');
-  if (c.online) return c.control === 'person' ? t('computers.youHaveControl') : t('computers.on');
+  const operator = operatorOf(c);
+  if (operator?.kind === 'you') return t('computers.youHaveControl');
+  if (operator?.kind === 'person') return t('computers.inUseBy', { name: operator.name });
+  if (operator?.kind === 'agent') return t('computers.agentWorking', { name: operator.name });
+  if (c.online) return t('computers.on');
   if (c.state === 'stopped') return t('computers.asleep');
   return t('computers.starting');
 }
@@ -177,8 +182,12 @@ function ListItem({ active, onClick, icon, label, detail, dot, highlight, compac
 }
 
 /** One computer: Acenta's viewer for it, framed. The frame keeps its link until it gets old. */
-function ComputerPane({ computer }: { computer: AcentaComputer }) {
+function ComputerPane({ computer, workspaceId, idToken, onShared }: {
+  computer: AcentaComputer; workspaceId: string; idToken: string; onShared: () => void;
+}) {
   const t = useT();
+  const [shareOpen, setShareOpen] = useState(false);
+  const sharedWith = computer.sharedWith ?? [];
   const [src, setSrc] = useState(() => ({ url: computer.embedUrl, at: Date.now() }));
   useEffect(() => {
     if (Date.now() - src.at > EMBED_MAX_AGE_MS && computer.embedUrl !== src.url) setSrc({ url: computer.embedUrl, at: Date.now() });
@@ -190,12 +199,28 @@ function ComputerPane({ computer }: { computer: AcentaComputer }) {
         {computer.agent ? <Bot className="size-4 shrink-0 text-foreground/70" /> : <Monitor className="size-4 shrink-0 text-foreground/70" />}
         <p className="truncate text-sm font-medium">{title}</p>
       </>}>
-        <WithTooltip label={t('computers.openOnAcenta')}>
-          <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={t('computers.openOnAcenta')} asChild>
-            <a href={computer.manageUrl} target="_blank" rel="noreferrer"><ExternalLink /></a>
+        {computer.sharedBy ? (
+          <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+            <Users className="size-3.5 shrink-0" aria-hidden />
+            <span className="truncate">{t('computers.sharedBy', { name: computer.sharedBy.name })}</span>
+          </span>
+        ) : (
+          <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setShareOpen(true)}>
+            <Users /> {sharedWith.length ? t('computers.sharedCount', { count: sharedWith.length }) : t('computers.share')}
           </Button>
-        </WithTooltip>
+        )}
+        {computer.manageUrl && (
+          <WithTooltip label={t('computers.openOnAcenta')}>
+            <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={t('computers.openOnAcenta')} asChild>
+              <a href={computer.manageUrl} target="_blank" rel="noreferrer"><ExternalLink /></a>
+            </Button>
+          </WithTooltip>
+        )}
       </DetailHeader>
+      {!computer.sharedBy && (
+        <ShareComputerDialog open={shareOpen} onOpenChange={setShareOpen} workspaceId={workspaceId} idToken={idToken}
+          computerId={computer.id} computerName={title} onSaved={onShared} />
+      )}
       <iframe src={src.url} title={title} className="min-h-0 w-full flex-1 border-0 bg-[#0d1117]"
         allow="clipboard-read; clipboard-write; fullscreen" />
     </>

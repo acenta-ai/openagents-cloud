@@ -7,7 +7,7 @@
  */
 
 import { useState } from 'react';
-import { Bot, ExternalLink, Globe, Monitor, Moon, Plus, Search, Timer, X } from 'lucide-react';
+import { Bot, ExternalLink, Globe, Monitor, Moon, Plus, Search, Timer, Users, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
 import { BrowserThumbnail } from '@/components/artifacts/browser-thumbnail';
@@ -51,6 +51,13 @@ export function tabMatches(entry: TabEntry, query: string): boolean {
     entry.kind === 'permanent' ? entry.context.domain : null,
   ].filter(Boolean).join(' ').toLowerCase();
   return words.every((w) => text.includes(w));
+}
+
+/** Who operates a computer now: you, another person, or a named agent. Null when nobody is known to. */
+export function operatorOf(c: Pick<AcentaComputer, 'online' | 'control' | 'holder'>): { kind: 'you' | 'person' | 'agent'; name: string } | null {
+  if (!c.online) return null;
+  if (c.control === 'person') return c.holder && !c.holder.you ? { kind: 'person', name: c.holder.name } : { kind: 'you', name: '' };
+  return c.holder?.kind === 'agent' ? { kind: 'agent', name: c.holder.name } : null;
 }
 
 export function ComputersOverview({ data, entries, stateLabel, offerUrl, onOpenComputer, onOpenEntry, onOpenBrowser, onNewTab }: {
@@ -210,8 +217,15 @@ function ComputerCard({ computer: c, state, onOpen }: { computer: AcentaComputer
   const name = c.agent ? t('computers.agentComputer', { agent: c.agent.name }) : c.name;
   const Icon = c.agent ? Bot : Monitor;
   const showScreen = c.online && !!c.thumbnailUrl && !broken;
+  const operator = operatorOf(c);
+  const inUse = operator?.kind === 'person' || operator?.kind === 'agent';
+  const sharedWith = c.sharedWith ?? [];
+  const sharing = c.sharedBy
+    ? t('computers.sharedBy', { name: c.sharedBy.name })
+    : sharedWith.length === 1 ? t('computers.sharedWithOne', { name: sharedWith[0].name })
+    : sharedWith.length > 1 ? t('computers.sharedWithCount', { count: sharedWith.length }) : '';
   return (
-    <button type="button" onClick={onOpen} className={cn(CARD, c.attention && 'ring-warning/50 hover:ring-warning/70')}>
+    <button type="button" onClick={onOpen} className={cn(CARD, c.attention ? 'ring-warning/50 hover:ring-warning/70' : inUse && 'ring-info/40 hover:ring-info/60')}>
       <Screen dim={!c.online}>
         {showScreen
           // eslint-disable-next-line @next/next/no-img-element
@@ -222,6 +236,11 @@ function ComputerCard({ computer: c, state, onOpen }: { computer: AcentaComputer
             {t('computers.needsYou')}
           </span>
         )}
+        {sharing && (
+          <span className="absolute right-2 top-2 flex max-w-[70%] items-center gap-1 rounded-md bg-background/85 px-1.5 py-0.5 text-xs text-muted-foreground shadow-sm backdrop-blur-sm">
+            <Users className="size-3 shrink-0" aria-hidden /> <span className="truncate">{sharing}</span>
+          </span>
+        )}
       </Screen>
       <span className="flex flex-col gap-1 p-3">
         <span className="flex items-center gap-2">
@@ -229,8 +248,8 @@ function ComputerCard({ computer: c, state, onOpen }: { computer: AcentaComputer
           <span className="min-w-0 flex-1 truncate text-sm font-medium">{name}</span>
         </span>
         <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <StateDot tone={c.attention || c.checkoutNeeded ? 'warn' : c.online ? 'on' : 'off'} />
-          <span className="truncate">{c.attention || state}</span>
+          <StateDot tone={c.attention || c.checkoutNeeded ? 'warn' : inUse ? 'busy' : c.online ? 'on' : 'off'} />
+          <span className={cn('truncate', inUse && !c.attention && 'text-foreground')}>{c.attention || state}</span>
         </span>
       </span>
     </button>
