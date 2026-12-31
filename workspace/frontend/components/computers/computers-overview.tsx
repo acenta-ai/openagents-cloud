@@ -216,7 +216,8 @@ function ComputerCard({ computer: c, state, onOpen }: { computer: AcentaComputer
   const [broken, setBroken] = useState(false);
   const name = c.agent ? t('computers.agentComputer', { agent: c.agent.name }) : c.name;
   const Icon = c.agent ? Bot : Monitor;
-  const showScreen = c.online && !!c.thumbnailUrl && !broken;
+  // A sleeping computer keeps the last picture of its screen: it shows where it stopped.
+  const showScreen = !!c.thumbnailUrl && !broken && !c.checkoutNeeded;
   const operator = operatorOf(c);
   const inUse = operator?.kind === 'person' || operator?.kind === 'agent';
   const sharedWith = c.sharedWith ?? [];
@@ -229,8 +230,14 @@ function ComputerCard({ computer: c, state, onOpen }: { computer: AcentaComputer
       <Screen dim={!c.online}>
         {showScreen
           // eslint-disable-next-line @next/next/no-img-element
-          ? <img src={c.thumbnailUrl!} alt="" onError={() => setBroken(true)} className="size-full object-cover object-top" />
+          ? <img src={c.thumbnailUrl!} alt="" onError={() => setBroken(true)}
+              className={cn('size-full object-cover object-top', !c.online && 'opacity-45 saturate-50')} />
           : <StandIn icon={c.online ? <Icon aria-hidden /> : <Moon aria-hidden />} />}
+        {showScreen && !c.online && (
+          <span className="absolute bottom-2 right-2 flex items-center gap-1 rounded-md bg-background/85 px-1.5 py-0.5 text-xs text-muted-foreground shadow-sm backdrop-blur-sm">
+            <Moon className="size-3" aria-hidden /> {t('computers.asleep')}
+          </span>
+        )}
         {c.attention && (
           <span className="absolute left-2 top-2 rounded-md bg-warning px-1.5 py-0.5 text-xs font-medium text-background shadow-sm">
             {t('computers.needsYou')}

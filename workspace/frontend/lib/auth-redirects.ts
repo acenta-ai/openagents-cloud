@@ -2,6 +2,7 @@ import { inMobileApp } from './app-host';
 import { desktopHost } from './desktop-host';
 import { bridgeAppOrigin, BRIDGE_RETURN_PATH } from './auth-bridge';
 import { loginReturnUrl } from './owner-token';
+import { SELF_HOSTED } from './deployment';
 
 // Central auth redirects for the workspace app.
 //
@@ -17,7 +18,9 @@ const CENTRAL = 'https://openagents.org';
 // localhost: sign in with the app's own Firebase popup instead of bouncing
 // through openagents.org. Invitation acceptance explicitly uses central login
 // so every account provider is available and its return URL is preserved.
-const INLINE_LOGIN = process.env.NEXT_PUBLIC_INLINE_LOGIN === '1';
+// A self-hosted build always signs in on its own address: openagents.org knows
+// nothing about that server's accounts.
+const INLINE_LOGIN = process.env.NEXT_PUBLIC_INLINE_LOGIN === '1' || SELF_HOSTED;
 
 function isLocalhost(): boolean {
   if (INLINE_LOGIN) return true;
@@ -55,6 +58,13 @@ export function goToCentralLogin(fallbackSignIn?: () => void, options?: { forceC
   if (typeof window === 'undefined') return;
   const host = desktopHost();
   if (host) { host.signIn(); return; }
+  if (SELF_HOSTED) {
+    // No central site. Without a sign-in callback from the caller, the app's
+    // own login page does it and returns here.
+    if (fallbackSignIn) fallbackSignIn();
+    else redirectToLogin();
+    return;
+  }
   if (isLocalhost() && !options?.forceCentral) {
     fallbackSignIn?.();
     return;
