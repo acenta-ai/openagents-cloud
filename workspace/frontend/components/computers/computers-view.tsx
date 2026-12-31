@@ -17,7 +17,7 @@ import { DetailHeader } from '@/components/layout/app-header';
 import { useLayout } from '@/components/layout/layout-context';
 import { BrowserView } from '@/components/browser/browser-view';
 import { NewBrowserTabDialog } from '@/components/browser/new-browser-tab-dialog';
-import { buildTabEntries, type TabEntry } from '@/components/browser/tab-model';
+import { buildTabEntries, ownTabs, type TabEntry } from '@/components/browser/tab-model';
 import { useOpenAgentsAuth } from '@/lib/openagents-auth-context';
 import { useWorkspace } from '@/lib/workspace-context';
 import { useT } from '@/lib/i18n';
@@ -58,7 +58,8 @@ export function ComputersView() {
   }, [load]);
 
   const computers = useMemo(() => data?.computers ?? [], [data]);
-  const { permanent, temporary } = buildTabEntries(browserTabs, browserContexts);
+  // Only the viewer's own tabs: one that reaches them through a thread is opened from that thread.
+  const { permanent, temporary } = buildTabEntries(ownTabs(browserTabs), browserContexts);
   const browserEntries: TabEntry[] = [...permanent, ...temporary];
 
   // Until the person picks something, and when their computer is gone: the overview.
