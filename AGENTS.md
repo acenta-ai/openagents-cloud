@@ -42,6 +42,8 @@ It was split off the public repo's `openagents-release` branch on 2026-12-22; th
 
 ## Shipping to production
 
+Follow the [hosted release runbook](RELEASE.md) for preflight checks, monitoring and recovery.
+
 `main` does not deploy. To ship what is on `main`, run
 `gh workflow run release.yml -R acenta-ai/openagents-cloud` (optional `-f ref=<sha on main>`). It fast-forwards
 `release` to that commit. Never push to `release` directly, and don't open PRs into it: if `release` ever gets a
