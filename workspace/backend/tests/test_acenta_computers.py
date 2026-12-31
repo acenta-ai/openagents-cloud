@@ -60,7 +60,11 @@ def agent_acenta(monkeypatch, db, workspace):
     from app.routers import computers as router_mod
     member = db.query(WorkspaceMember).filter_by(workspace_id=workspace["id"], agent_name="agent-alpha").one()
     member.owner_email = "mia@acme.test"
-    db.add(User(email="mia@acme.test", display_name="Mia", firebase_uid="uid-mia", email_verified_at=datetime.now(timezone.utc)))
+    mia = db.query(User).filter_by(email="mia@acme.test").one_or_none()  # already there with the `people` fixture
+    if mia is None:
+        mia = User(email="mia@acme.test", display_name="Mia")
+        db.add(mia)
+    mia.firebase_uid, mia.email_verified_at = "uid-mia", datetime.now(timezone.utc)
     db.commit()
     calls, relayed = [], []
 
@@ -109,3 +113,15 @@ def test_agent_tool_call_is_relayed_with_scoped_access(client, workspace, agent_
                        json={"holder": "person"}, headers=_tok(workspace)).status_code == 404
     assert client.delete(f"/v1/computers/c1/agent?network={workspace['id']}&agent=agent-alpha", headers=_tok(workspace)).status_code == 405
     assert client.get(f"/v1/computers/c1/agent/tabs?network={workspace['id']}&agent=nobody", headers=_tok(workspace)).status_code == 403
+
+
+def test_a_teammate_cannot_use_another_persons_computer_through_their_agent(client, workspace, people, agent_acenta):
+    calls, relayed = agent_acenta
+    listing = f"/v1/computers/agent?network={workspace['id']}&agent=agent-alpha"
+    call = f"/v1/computers/c1/agent/exec?network={workspace['id']}&agent=agent-alpha"
+    # Vic is a member of the workspace, but agent-alpha is Mia's.
+    assert client.get(listing, headers=_bearer("vic", workspace)).status_code == 403
+    assert client.post(call, json={"command": "id"}, headers=_bearer("vic", workspace)).status_code == 403
+    assert not calls and not relayed
+    # Mia herself may.
+    assert client.get(listing, headers=_bearer("mia", workspace)).json()["data"]["owner"] == "mia@acme.test"

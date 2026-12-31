@@ -20,7 +20,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.access import resolve_current_user
+from app.access import repeats_machine_token, resolve_current_user
 from app.database import get_db
 from app.models import Node, User, WorkspaceMember
 from app.response import ResponseCode, json_response, success_response
@@ -144,6 +144,12 @@ def _agent_context(db, network, x_workspace_token, authorization, agent):
     owner = _agent_owner(db, workspace, x_workspace_token, agent)
     if not owner:
         return workspace, None, json_response(ResponseCode.FORBIDDEN, "This agent has no owner, so it has no computers to use")
+    # A signed-in person may act for their own agents only: being a member of the
+    # workspace does not open a teammate's computers by naming the teammate's agent.
+    if authorization and not repeats_machine_token(x_workspace_token, authorization):
+        user = resolve_current_user(db, authorization)
+        if user is None or (user.email or "").strip().lower() != owner:
+            return workspace, None, json_response(ResponseCode.FORBIDDEN, "Only this agent or its owner can use its computers")
     return workspace, owner, None
 
 
