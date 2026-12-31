@@ -16,14 +16,23 @@ def enabled() -> bool:
     return hosting.enabled()
 
 
-def list_for_user(*, subject: str, email: str) -> dict:
+def _who(actor: str, actor_name: str) -> dict:
+    return {"actor": actor, "actor_name": actor_name} if actor else {}
+
+
+def list_for_user(*, subject: str, email: str, actor: str = "", actor_name: str = "") -> dict:
     """The user's computers. Pass an email only once it is verified: Acenta also matches accounts
-    by email, and an embed link opens that computer's screen and terminal."""
-    return hosting._request("GET", "", base=_COMPUTERS_PATH, params={"subject": subject, "email": email})
+    by email, and an embed link opens that computer's screen and terminal.
+
+    `actor` ("person:<email>") names who the embed links are for, so the computer can show who
+    holds it; it is the viewer, who is not the owner when the computer was shared with them."""
+    return hosting._request("GET", "", base=_COMPUTERS_PATH,
+                            params={"subject": subject, "email": email, **_who(actor, actor_name)})
 
 
-def agent_access(computer_id: str, *, subject: str, email: str) -> dict:
+def agent_access(computer_id: str, *, subject: str, email: str, actor: str = "", actor_name: str = "") -> dict:
     """A short-lived key (about an hour) for an agent to use one of this person's computers: the agent
-    tools only. {"token", "expires_in", "api": "<acenta>/api/v1/computers/<id>"}."""
+    tools only. {"token", "expires_in", "api": "<acenta>/api/v1/computers/<id>"}.
+    `actor` ("agent:<name>") names the agent, so only one agent works on the computer at a time."""
     return hosting._request("POST", f"/{computer_id}/agent-access", base=_COMPUTERS_PATH,
-                            json={"subject": subject, "email": email})
+                            json={"subject": subject, "email": email, **_who(actor, actor_name)})
