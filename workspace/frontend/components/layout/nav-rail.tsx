@@ -2,7 +2,7 @@
 import { useOnboardingSurface, useDismissOnboarding, useWelcomeSurface, useWelcomeNavigation, useOpenConnect } from './onboarding-surface';
 import { ConnectAgentButton } from './connect-agent-button';
 import * as React from 'react';
-import Image from 'next/image';
+import { WorkspaceLogo } from './workspace-logo';
 import {
 BookOpen,Bot,CircleDot,CalendarClock,FileText,Monitor,
 Inbox,Mail,MessageSquare,Sparkles,Waypoints
@@ -39,6 +39,7 @@ import { SidebarMembers } from './sidebar-members';
 import { RailEdge } from './rail-edge';
 import { CampaignSidebarCard } from '@/components/campaign/campaign-sidebar-card';
 import { RailAgents } from './rail-agents';
+import { YumiVoiceAnchor, YumiVoiceButton } from '@/components/voice/yumi-voice';
 
 interface RailItem {
   mode: ViewMode;
@@ -152,20 +153,7 @@ export function NavRail() {
             className="flex size-5 shrink-0 items-center justify-center overflow-hidden"
             title={workspaceLabel}
           >
-            <Image
-              src="/logo-black.png"
-              alt=""
-              width={20}
-              height={20}
-              className="size-full object-contain dark:hidden"
-            />
-            <Image
-              src="/logo-white.png"
-              alt=""
-              width={20}
-              height={20}
-              className="hidden size-full object-contain dark:block"
-            />
+            <WorkspaceLogo workspace={workspace} />
           </span>
 
           {showLabels && (
@@ -278,6 +266,7 @@ export function NavRail() {
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
+              <YumiVoiceButton showLabels={showLabels} />
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
@@ -292,6 +281,7 @@ export function NavRail() {
         {/* Credits-campaign progress (expanded rail only; self-hides when the
             campaign is off or complete). */}
         {showLabels && <CampaignSidebarCard />}
+        <YumiVoiceAnchor />
         <DesktopNotificationPrompt hidden={!showLabels} />
         {/* dashboard-01's footer: secondary nav (the desktop app offer, then
             Search) above the NavUser row — avatar, name and email, opening the

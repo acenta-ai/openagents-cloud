@@ -11,11 +11,12 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Alert, AlertAction, AlertDescription } from '@/components/ui/alert';
-import { Field, FieldGroup, FieldLabel, FieldSeparator, FieldTitle } from '@/components/ui/field';
+import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldSeparator, FieldTitle } from '@/components/ui/field';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/responsive-dialog';
 import { useWorkspace } from '@/lib/workspace-context';
+import { useMutedThreads } from '@/lib/muted-threads';
 import { workspaceApi } from '@/lib/api';
 import { threadOwnerEmail } from '@/lib/access-ui';
 import { displayNameFromEmail } from '@/lib/collab';
@@ -49,7 +50,8 @@ export function ThreadSettings({ session }: { session: WorkspaceSession }) {
   const [busy, setBusy] = useState(false);
   // Which picker the "+ Add" beside a list heading opened, if any.
   const [addKind, setAddKind] = useState<'human' | 'agent' | null>(null);
-  const { refreshAgents, currentUser } = useWorkspace();
+  const { refreshAgents, currentUser, workspace } = useWorkspace();
+  const { muted, setMuted } = useMutedThreads(workspace?.workspaceId || '', currentUser.id);
   const owner = participants?.owner_email || threadOwnerEmail(session);
   const ownerPerson = participants?.humans.find(person => person.email.toLowerCase() === owner?.toLowerCase());
   const access = useThreadAccess(session.sessionId);
@@ -172,6 +174,15 @@ export function ThreadSettings({ session }: { session: WorkspaceSession }) {
               <Field orientation="horizontal" className="justify-between">
                 <FieldTitle>{t('threadSettings.visibility')}</FieldTitle>
                 <ThreadPrivacyControl channelName={session.sessionId} inDialog />
+              </Field>
+              <FieldSeparator />
+              {/* For this person only; it changes nothing for the others in the thread. */}
+              <Field orientation="horizontal">
+                <FieldContent>
+                  <FieldLabel htmlFor="thread-mute" className="font-normal">{t('threadSettings.mute')}</FieldLabel>
+                  <FieldDescription>{t('threadSettings.muteHint')}</FieldDescription>
+                </FieldContent>
+                <Switch id="thread-mute" checked={muted.has(session.sessionId)} onCheckedChange={value => { setMuted(session.sessionId, value).catch(() => toast.error(t('threads.muteFailed'))); }} />
               </Field>
               {manage && <>
                 <FieldSeparator />

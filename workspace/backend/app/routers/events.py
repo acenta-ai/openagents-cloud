@@ -1022,6 +1022,12 @@ def _poll_events_impl(
                          conversation, search, exclude_message_types))):
         return success_response(user_presence.snapshot(workspace_id, limit))
 
+    # The browser requests a current snapshot, never a history cursor.
+    if (type == "workspace.user" and sort == "desc"
+            and not any((after, before, channel, target, target_agents, member,
+                         conversation, search, exclude_message_types))):
+        return success_response(user_presence.snapshot(workspace_id, limit))
+
     # `search` is a substring match over the payload with no usable index, so
     # it is only served inside one thread or conversation. Across a whole
     # workspace it ran into the statement timeout; that search lives in
