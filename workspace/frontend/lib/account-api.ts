@@ -104,29 +104,6 @@ export function createAccountWorkspace(
 }
 
 /**
- * "Add this workspace to my account" — when a signed-in user opens a workspace
- * via a shared ?token= link, persist them as a member so it appears on their
- * Membership Home next time. Idempotent and best-effort; failures are ignored.
- */
-export async function joinWorkspaceSelf(
-  workspaceId: string,
-  idToken: string,
-  workspaceToken: string,
-): Promise<void> {
-  try {
-    await fetch(`${API_URL}/v1/workspaces/${workspaceId}/team/self`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${idToken}`,
-        'X-Workspace-Token': workspaceToken,
-      },
-    });
-  } catch {
-    /* best-effort */
-  }
-}
-
-/**
  * API credits campaign — the signed-in user's milestone checklist. Returns
  * {enabled:false} on self-hosted deployments (campaign off), in which case the
  * UI renders nothing. The first call provisions the user's gateway key (the
