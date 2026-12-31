@@ -38,6 +38,9 @@ env:
   # Files that only exist in this repo. Keep in sync with the cloud-only layer;
   # the run refuses to push a production tree that lacks any of them.
   CLOUD_LAYER_FILES: |
+    docs/for_agents/llmnotes/launcher-automatic-testing-plan.md
+    docs/for_agents/llmnotes/openagents-launcher-maintenance.md
+    docs/for_agents/llmnotes/openagents-workspace.md
     workspace/operations/digitalocean/backup_file_objects.py
     workspace/operations/digitalocean/cd/README.md
     workspace/operations/digitalocean/cd/backup.py
