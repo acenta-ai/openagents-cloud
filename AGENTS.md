@@ -23,7 +23,8 @@ It was split off the public repo's `openagents-release` branch on 2026-12-22; th
   guest links on threads, cloud copies), the API credits campaign and pilot grants, analytics and tracking,
   growth and marketing tools, hosted-only integrations, and the production deploy tooling
   (`workspace/operations/digitalocean/`, removed from the public repo on 2026-12-30: when a pull from `develop`
-  conflicts there or would delete it, keep this repo's side).
+  conflicts there or would delete it, keep this repo's side), and the internal operations notes
+  (`docs/for_agents/llmnotes/`, removed from the public repo on 2026-12-31; same rule).
 - **Never copy cloud-only code into the public repo**, and never push this repo's branches there.
 - Keep cloud code in separate modules, and keep its hooks into core files small. Every public change then merges
   in cleanly. 100 shared files already differ, so this matters.
