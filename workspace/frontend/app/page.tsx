@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/reui/button';
 import { useConfirm } from '@/components/ui/dialogs-provider';
 import { Input } from '@/components/ui/reui/input';
 import { useOpenAgentsAuth } from '@/lib/openagents-auth-context';
-import { listAccountWorkspaces, createAccountWorkspace, getCampaignStatus, type AccountWorkspace, type CampaignStatus } from '@/lib/account-api';
+import { listAccountWorkspaces, createAccountWorkspace, getCampaignStatus, SignInRejectedError, type AccountWorkspace, type CampaignStatus } from '@/lib/account-api';
 import { capture, group } from '@/lib/analytics';
 import { useCreateWorkspace } from '@/hooks/use-create-workspace';
 import { useFormatters, useT, type MessageKey } from '@/lib/i18n';
@@ -420,6 +420,7 @@ function MembershipHome({
 }) {
   const router = useRouter();
   const t = useT();
+  const { endRejectedSession } = useOpenAgentsAuth();
   const [workspaces, setWorkspaces] = useState<AccountWorkspace[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ErrorMessage | null>(null);
@@ -462,6 +463,12 @@ function MembershipHome({
         setLoading(false);
         return;
       } catch (err: unknown) {
+        // The server refused the sign-in itself: trying again cannot help, and an error
+        // with a Retry button would strand the person. Ask them to sign in again.
+        if (err instanceof SignInRejectedError) {
+          if (seq === loadSeqRef.current) endRejectedSession(idToken);
+          return;
+        }
         lastErr = err;
       }
     }
@@ -475,7 +482,7 @@ function MembershipHome({
           : { text: msg },
     );
     setLoading(false);
-  }, [idToken]);
+  }, [idToken, endRejectedSession]);
 
   useEffect(() => {
     load();

@@ -37,6 +37,13 @@ interface OpenAgentsAuthContextValue {
   insideApp: boolean;
   signIn: () => Promise<void>;
   signOut: () => Promise<void>;
+  /**
+   * The server answered 401 to `token`: end that sign-in so the person is asked to sign in
+   * again, instead of being left on an error with a Retry that resends the same credential.
+   * Does nothing when the page has moved on to another credential, and leaves a Firebase
+   * sign-in alone (its token refresh is the remedy there).
+   */
+  endRejectedSession: (token: string) => void;
   /** Sign in on a workspace session just issued by the sign-in callback. */
   adoptWorkspaceSession: (session: WorkspaceSession) => void;
 }
@@ -83,6 +90,7 @@ export function OpenAgentsAuthProvider({ children }: { children: React.ReactNode
   sessionRef.current = session;
   // On a bridged address (the Jam host): the link to the web app's sign-in.
   const bridgeRef = useRef<AuthBridge | null>(null);
+  const idTokenRef = useRef<string | null>(null);
 
   useEffect(() => {
     const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
@@ -371,6 +379,28 @@ export function OpenAgentsAuthProvider({ children }: { children: React.ReactNode
     setLoading(false);
   }, []);
 
+  idTokenRef.current = idToken;
+
+  const endRejectedSession = useCallback((token: string) => {
+    if (!token || idTokenRef.current !== token) return;
+    // The app holds the sign-in there: ask it again, it decides.
+    if (inMobileApp()) { void appLoadRef.current?.(); return; }
+    const host = desktopHost();
+    if (host) {
+      // The launcher still believes in the session it planted (it is not expired), so it
+      // would keep handing it back. Signing out there drops it and shows the sign-in.
+      setUser(null);
+      setIdToken(null);
+      host.signOut();
+      return;
+    }
+    if (sessionRef.current?.token !== token) return;
+    clearWorkspaceSession();
+    setSession(null);
+    setUser(null);
+    setIdToken(null);
+  }, []);
+
   const signOut = useCallback(async () => {
     // Inside the mobile app the account is the app's: the page can't sign it out, and clearing
     // it here would be undone by the next request or reload. So the session stays, and the app
@@ -393,7 +423,7 @@ export function OpenAgentsAuthProvider({ children }: { children: React.ReactNode
   }, []);
 
   return (
-    <OpenAgentsAuthContext.Provider value={{ user, idToken, loading, isOpenAgentsDomain, insideApp, signIn, signOut, adoptWorkspaceSession }}>
+    <OpenAgentsAuthContext.Provider value={{ user, idToken, loading, isOpenAgentsDomain, insideApp, signIn, signOut, endRejectedSession, adoptWorkspaceSession }}>
       {children}
     </OpenAgentsAuthContext.Provider>
   );
